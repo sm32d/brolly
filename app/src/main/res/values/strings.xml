@@ -167,6 +167,8 @@
     <string name="rain_tomorrow_morning">Showers expected tomorrow morning.</string>
     <string name="rain_tomorrow_afternoon">Showers expected tomorrow afternoon.</string>
     <string name="rain_tomorrow_night">Showers expected tomorrow night.</string>
+    <string name="rain_overnight">Showers expected overnight.</string>
+    <string name="outlook_overnight">Overnight</string>
     <string name="outlook_title">Coming up, from NEA</string>
     <string name="outlook_note">NEA\'s forecast for your part of Singapore</string>
     <string name="outlook_morning">This morning</string>

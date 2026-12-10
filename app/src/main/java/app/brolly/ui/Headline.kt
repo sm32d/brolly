@@ -51,9 +51,10 @@ private fun outlookLine(c: Context, w: PlaceWeather): String? {
     val p = w.outlook.firstOrNull { it.wet && it.endMs - now > 60 * 60_000L } ?: return null
     val start = java.time.Instant.ofEpochMilli(maxOf(p.startMs, now)).atZone(zone)
     val tomorrow = p.startMs > now && start.toLocalDate() != java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
-    val part = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour.let { if (it in 5..11) 0 else if (it in 12..17) 1 else 2 }
+    val part = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour.let { if (it in 5..11) 0 else if (it in 12..17) 1 else if (it in 0..4) 3 else 2 }
     return c.getString(
         when {
+            part == 3 -> R.string.rain_overnight
             tomorrow -> intArrayOf(R.string.rain_tomorrow_morning, R.string.rain_tomorrow_afternoon, R.string.rain_tomorrow_night)[part]
             else -> intArrayOf(R.string.rain_this_morning, R.string.rain_this_afternoon, R.string.rain_tonight)[part]
         },

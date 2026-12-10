@@ -134,17 +134,21 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
                 Text(stringResource(R.string.outlook_note), style = MaterialTheme.typography.labelMedium, color = Soft)
             }
             Spacer(Modifier.size(12.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                val zone = java.time.ZoneId.of("Asia/Singapore")
-                weather.outlook.take(3).forEach { p ->
+            val zone = java.time.ZoneId.of("Asia/Singapore")
+            // two per row: four periods are too wide for one line
+            weather.outlook.take(4).chunked(2).forEachIndexed { rowIdx, pair ->
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (rowIdx == 0) 0.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                pair.forEach { p ->
                     val hour = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour
                     // a stretch that began earlier today is named for today, one that starts tomorrow says so
                     val tomorrow = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).toLocalDate() > java.time.Instant.now().atZone(zone).toLocalDate()
-                    val part = if (hour in 5..11) 0 else if (hour in 12..17) 1 else 2
+                    // midnight to 6 am is the small hours, not "night": NEA's own periods start at 0:00
+                    val part = if (hour in 5..11) 0 else if (hour in 12..17) 1 else if (hour in 0..4) 3 else 2
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(
-                                if (tomorrow) intArrayOf(R.string.outlook_tomorrow_morning, R.string.outlook_tomorrow_afternoon, R.string.outlook_tomorrow_night)[part]
+                                if (part == 3) R.string.outlook_overnight
+                                else if (tomorrow) intArrayOf(R.string.outlook_tomorrow_morning, R.string.outlook_tomorrow_afternoon, R.string.outlook_tomorrow_night)[part]
                                 else intArrayOf(R.string.outlook_morning, R.string.outlook_afternoon, R.string.outlook_night)[part],
                             ),
                             style = MaterialTheme.typography.labelMedium, color = Soft,
@@ -156,6 +160,8 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
                         )
                     }
                 }
+                if (pair.size < 2) Spacer(Modifier.weight(1f))
+            }
             }
         }
     }
