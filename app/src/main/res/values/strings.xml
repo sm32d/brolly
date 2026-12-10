@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brolly</string>
+
+    <!-- headline pieces -->
+    <string name="rain_now">Raining now.</string>
+    <string name="rain_in_min">Rain in about %1$d min.</string>
+    <string name="rain_in_h">Rain in about %1$d h.</string>
+    <string name="no_rain">No rain expected in the next day.</string>
+    <string name="sky_clear">Clear skies.</string>
+    <string name="sky_partly">Sun and cloud.</string>
+    <string name="sky_overcast">Overcast.</string>
+    <string name="sky_haze">Hazy.</string>
+    <string name="sky_drizzle">Light drizzle.</string>
+    <string name="sky_rain">Steady rain.</string>
+    <string name="sky_thunder">Thunderstorm overhead.</string>
+    <string name="sky_snow">Snowing.</string>
+    <string name="air_is">Air is %1$s.</string>
+    <string name="uv_is">UV is %1$s.</string>
+    <string name="air_uv_is">Air is %1$s, UV is %2$s.</string>
+
+    <string name="air_good">good</string>
+    <string name="air_moderate">moderate</string>
+    <string name="air_unhealthy">unhealthy</string>
+    <string name="air_very_unhealthy">very unhealthy</string>
+    <string name="air_hazardous">hazardous</string>
+    <string name="uv_low">low</string>
+    <string name="uv_moderate">moderate</string>
+    <string name="uv_high">high</string>
+    <string name="uv_very_high">very high</string>
+    <string name="uv_extreme">extreme</string>
+
+    <!-- chips -->
+    <string name="chip_air">%1$s %2$d</string>
+    <string name="chip_uv">UV %1$s</string>
+    <string name="chip_rain">Rain %1$s mm/h</string>
+    <string name="chip_wind">Wind %1$d km/h</string>
+    <string name="chip_humidity">Humidity %1$d%%</string>
+
+    <!-- source line -->
+    <string name="measured_at">%1$s · %2$s</string>
+    <string name="model_at">Weather model · %1$s</string>
+    <string name="age_now">just now</string>
+    <string name="age_min">%1$d min ago</string>
+    <string name="age_h">%1$d h ago</string>
+    <string name="offline_notice">Showing saved weather from %1$s.</string>
+
+    <!-- rail / actions -->
+    <string name="action_add">Places</string>
+    <string name="action_stations">Readings</string>
+    <string name="action_share">Share</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_retry">Try again</string>
+    <string name="next_place">Next: %1$s</string>
+    <string name="loading_sky">Reading the sky…</string>
+    <string name="error_title">Can\'t reach the weather sources</string>
+    <string name="error_body">Check your connection. Saved places will appear here as soon as they load.</string>
+    <string name="share_text">%1$s: %2$d°, %3$s (via Brolly)</string>
+    <string name="share_chooser">Share weather</string>
+    <string name="page_of">Place %1$d of %2$d</string>
+
+    <!-- sheets -->
+    <string name="sheet_next_24">Next 24 hours</string>
+    <string name="sheet_readings">Readings near %1$s</string>
+    <string name="sheet_legend_live">Measured: a real reading from a nearby weather station, taken recently</string>
+    <string name="sheet_legend_model">Estimated: a weather model\'s best guess, used where no station is close</string>
+    <string name="sheet_legend_stale">Out of date: a station reading that hasn\'t updated in a while</string>
+    <string name="sheet_sources">Data from %1$s.</string>
+    <string name="kind_temp">Temperature</string>
+    <string name="kind_rain">Rainfall</string>
+    <string name="kind_humidity">Humidity</string>
+    <string name="kind_wind">Wind</string>
+    <string name="kind_uv">UV index</string>
+    <string name="kind_air">Air quality</string>
+
+    <string name="add_title">Places</string>
+    <string name="removed_msg">%1$s removed</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_done">Done</string>
+    <string name="move_down">Move %1$s down</string>
+    <string name="reorder_handle">Reorder %1$s</string>
+    <string name="places_hint">Drag the dots to reorder · swipe left to remove</string>
+    <string name="open_place">Open %1$s</string>
+    <string name="move_up">Move %1$s up</string>
+    <string name="result_add">Add</string>
+    <string name="result_added">Added</string>
+    <string name="add_yours">Your places</string>
+    <string name="add_hint">Search to add a place</string>
+    <string name="add_empty">No matches yet. Try another spelling.</string>
+    <string name="temp_desc">%1$d degrees Celsius</string>
+    <string name="action_close">Close</string>
+    <string name="add_offline">Search needs a connection. Check it and try again.</string>
+    <string name="add_last">Keep at least one place</string>
+    <string name="add_none">Type at least two letters.</string>
+    <string name="remove_place">Remove %1$s</string>
+</resources>

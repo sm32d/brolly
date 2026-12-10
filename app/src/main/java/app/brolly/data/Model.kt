@@ -1,0 +1,105 @@
+package app.brolly.data
+
+import kotlinx.serialization.Serializable
+
+enum class Sky { Clear, PartlyCloudy, Overcast, Haze, Drizzle, Rain, Thunder, Snow }
+
+/** How much to trust a reading right now. Drawn as line form in the UI, never colour alone. */
+enum class Freshness { Live, Model, Stale }
+
+@Serializable
+data class Place(
+    val id: String,
+    val name: String,
+    val region: String = "",
+    val country: String = "",
+    val countryCode: String = "",
+    val lat: Double,
+    val lon: Double,
+)
+
+@Serializable
+data class Reading(
+    val kind: String, // temp | rain | humidity | wind | uv | air
+    val value: Double,
+    val unit: String,
+    val station: String,
+    val source: String,
+    val observedAtMs: Long,
+    val cadenceMin: Int,
+    val modelled: Boolean = false,
+) {
+    fun freshness(nowMs: Long): Freshness = when {
+        modelled -> Freshness.Model
+        ageMinutes(nowMs) > cadenceMin * 2 -> Freshness.Stale
+        else -> Freshness.Live
+    }
+
+    fun ageMinutes(nowMs: Long): Int = ((nowMs - observedAtMs) / 60_000L).toInt().coerceAtLeast(0)
+}
+
+@Serializable
+data class HourPoint(
+    val timeMs: Long,
+    val tempC: Double,
+    val rainMm: Double,
+    val sky: Sky,
+    val isDay: Boolean,
+)
+
+@Serializable
+data class AirQuality(val value: Int, val scale: String, val source: String, val observedAtMs: Long)
+
+@Serializable
+data class PlaceWeather(
+    val placeId: String,
+    val fetchedAtMs: Long,
+    val tempC: Double,
+    val tempSource: String,
+    val tempObservedAtMs: Long,
+    val tempModelled: Boolean,
+    val sky: Sky,
+    val isDay: Boolean,
+    val rainMmH: Double,
+    val humidity: Int?,
+    val windKmh: Double?,
+    val windFromDeg: Int?,
+    val uv: Double?,
+    val air: AirQuality?,
+    val minutesToRain: Int?,
+    val hours: List<HourPoint>,
+    val readings: List<Reading>,
+)
+
+data class WeatherState(
+    val weather: PlaceWeather? = null,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+)
+
+/** Air quality bands: Singapore PSI and US AQI share the 0-50 / 51-100 / 101-150(200) structure closely enough for a glance label. */
+enum class AirBand { Good, Moderate, Unhealthy, VeryUnhealthy, Hazardous }
+
+fun AirQuality.band(): AirBand = if (scale == "PSI") when {
+    value <= 50 -> AirBand.Good
+    value <= 100 -> AirBand.Moderate
+    value <= 200 -> AirBand.Unhealthy
+    value <= 300 -> AirBand.VeryUnhealthy
+    else -> AirBand.Hazardous
+} else when {
+    value <= 50 -> AirBand.Good
+    value <= 100 -> AirBand.Moderate
+    value <= 200 -> AirBand.Unhealthy
+    value <= 300 -> AirBand.VeryUnhealthy
+    else -> AirBand.Hazardous
+}
+
+enum class UvBand { Low, Moderate, High, VeryHigh, Extreme }
+
+fun uvBand(uv: Double): UvBand = when {
+    uv < 3 -> UvBand.Low
+    uv < 6 -> UvBand.Moderate
+    uv < 8 -> UvBand.High
+    uv < 11 -> UvBand.VeryHigh
+    else -> UvBand.Extreme
+}

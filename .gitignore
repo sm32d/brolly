@@ -1,0 +1,31 @@
+﻿# Gradle / Android
+.gradle/
+build/
+.kotlin/
+local.properties
+captures/
+*.apk
+*.aab
+*.iml
+.idea/
+.externalNativeBuild/
+.cxx/
+
+# Signing and secrets: never commit
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# AI tooling and local review artefacts
+.claude/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/critique/
+.impeccable/questions/
+.impeccable/config.local.json

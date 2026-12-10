@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T00:00:00Z",
+  "title": "Design System: Brolly",
+  "platform": "android-compose",
+  "extensions": {
+    "colorMeta": {
+      "coral": { "role": "primary", "displayName": "Brolly Coral", "canonical": "#FF5A36", "tonalRamp": ["#3A0F06", "#5E1A0B", "#8F2810", "#C2381B", "#FF5A36", "#FF8264", "#FFA896", "#FFD3C9"] },
+      "ink": { "role": "neutral", "displayName": "Night Ink", "canonical": "#0B1230", "tonalRamp": ["#05060F", "#0B1230", "#121833", "#1A2142", "#2E3760", "#5A6590", "#8F9ABF", "#C3CBE0"] },
+      "sheet": { "role": "neutral", "displayName": "Sheet Navy", "canonical": "#121833", "tonalRamp": ["#05060F", "#0B1230", "#121833", "#1A2142", "#2E3760", "#5A6590", "#8F9ABF", "#C3CBE0"] },
+      "scrim-black": { "role": "neutral", "displayName": "Reading Scrim", "canonical": "#05060F", "tonalRamp": ["#05060F", "#0A0C1C", "#10132B", "#171B3B", "#1F2450", "#2E3760", "#5A6590", "#8F9ABF"] },
+      "on-scene": { "role": "neutral", "displayName": "Scene White", "canonical": "#FFFFFF", "tonalRamp": ["#8F9ABF", "#C3CBE0", "#E6EBF5", "#F2F5FB", "#FFFFFF"] },
+      "rain-blue": { "role": "tertiary", "displayName": "Rain Blue", "canonical": "#9CC7FF", "tonalRamp": ["#14264A", "#23427A", "#3A67B0", "#5E92E0", "#9CC7FF", "#BDDAFF", "#DCEBFF", "#F0F6FF"] },
+      "window-gold": { "role": "tertiary", "displayName": "Window Gold", "canonical": "#FFD98A", "tonalRamp": ["#4A3410", "#7A561A", "#A87A26", "#D9A64A", "#FFD98A", "#FFE3A8", "#FFEFC9", "#FFF8E8"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Hero numeral", "purpose": "Temperature only. Light, loose, no tabular figures, capped at 1.3x font scale." },
+      "headline": { "displayName": "Place name", "purpose": "Place name on hero, readings header and Add place title." },
+      "body-lg": { "displayName": "Answer sentence", "purpose": "The one-sentence headline answer and station names." },
+      "label-md": { "displayName": "Source line", "purpose": "Source, age, region, footer." }
+    },
+    "shadows": [
+      { "name": "rail-label-text", "value": "Shadow(color #CC05060F, offset 0,2, blur 6) on text", "purpose": "Soft text shadow behind rail labels. The only shadow in the build." }
+    ],
+    "scrims": [
+      { "name": "bottom-reading-scrim", "value": "vertical gradient: 0.30 transparent, 0.62 #05060F @0.5, 1.0 #05060F @0.82", "purpose": "Dark even ground under hero text, drawn last inside the scene." },
+      { "name": "top-fade", "value": "#05060F @ max(0.34, 0.85*depth) to transparent, status bar + 64dp", "purpose": "Keeps clock and page dots legible." },
+      { "name": "readings-dim", "value": "#05060F @ 0.72*depth", "purpose": "Dims the sky as readings rise." },
+      { "name": "pill", "value": "#05060F @ 0.34 to 0.5", "purpose": "Chip, rail label, offline pill backgrounds." }
+    ],
+    "motion": [
+      { "name": "reveal", "value": "tween 520ms FastOutSlowIn, translateY 22dp, alpha 0.25 to 1, delays 0/70/140/210/280/340ms", "purpose": "Hero entrance when a page settles." },
+      { "name": "press-spring", "value": "spring(dampingRatio=MediumBouncy, stiffness=Medium), scale 0.86", "purpose": "Rail button press." },
+      { "name": "dot-spring", "value": "spring(MediumBouncy), 7dp to 22dp width", "purpose": "Page dot." },
+      { "name": "palette-shift", "value": "tween 900ms per sky colour", "purpose": "Sky changes condition or day/night." },
+      { "name": "temp-count", "value": "tween 1100ms FastOutSlowIn", "purpose": "Hero temperature counts to value." },
+      { "name": "lightning", "value": "7.5s cycle, two-pulse flash then bolt", "purpose": "Thunder scene. Not softened for reduced motion (known gap)." },
+      { "name": "reduced-motion-gate", "value": "ANIMATOR_DURATION_SCALE == 0 stops the scene clock", "purpose": "Only reduced-motion gate in the build (known gap)." }
+    ],
+    "breakpoints": [],
+    "skyPalettes": {
+      "day": {
+        "clear": { "top": "#2B6AD0", "mid": "#6BA6E8", "bottom": "#F3C58C", "cloud": "#FFFFFF", "cloudShade": "#DCE8F6", "ground": "#2A2640", "ground2": "#3A3556" },
+        "partly-cloudy": { "top": "#3D72C2", "mid": "#7FA9D8", "bottom": "#E9C9A0", "cloud": "#FFFFFF", "cloudShade": "#D3DEEA", "ground": "#2A2640", "ground2": "#3A3556" },
+        "overcast": { "top": "#5E6D86", "mid": "#8795AA", "bottom": "#C3CAD3", "cloud": "#DDE3EA", "cloudShade": "#B2BCC9", "ground": "#2B2A3C", "ground2": "#3B3A50" },
+        "drizzle": { "top": "#4B5C78", "mid": "#6E809A", "bottom": "#AAB6C5", "cloud": "#C3CCD8", "cloudShade": "#98A5B6", "ground": "#27283A", "ground2": "#383A50" },
+        "rain": { "top": "#34435E", "mid": "#506580", "bottom": "#8496AB", "cloud": "#9AA8BA", "cloudShade": "#6F7F95", "ground": "#212337", "ground2": "#313650" },
+        "thunder": { "top": "#1B2745", "mid": "#2E4673", "bottom": "#4A628F", "cloud": "#4B5873", "cloudShade": "#343F58", "ground": "#14172A", "ground2": "#232844" },
+        "haze": { "top": "#9C8660", "mid": "#C9B185", "bottom": "#E8D5AF", "cloud": "#EBDDC2", "cloudShade": "#CDBA97", "ground": "#3A3144", "ground2": "#4B4154" },
+        "snow": { "top": "#8499B6", "mid": "#B2C2D6", "bottom": "#E4EBF3", "cloud": "#F5F8FB", "cloudShade": "#D3DDE8", "ground": "#2C3046", "ground2": "#3C4160" }
+      },
+      "night": {
+        "clear-and-partly-cloudy": { "top": "#080E2A", "mid": "#16245A", "bottom": "#354583", "cloud": "#39477A", "cloudShade": "#263262", "ground": "#0E1128", "ground2": "#191D3C" },
+        "other": "day palette lerped toward #0B1230: sky 0.62, bottom 0.55, cloud 0.62, ground 0.4, ground2 0.3"
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Reading Chip",
+      "kind": "chip",
+      "refersTo": "chip-reading",
+      "description": "Translucent pill on the sky for Air, UV and Rain. Not tappable.",
+      "html": "<div style=\"background:#1f4f9a;padding:16px\"><span class=\"ds-chip\">PSI 42</span> <span class=\"ds-chip\">UV High</span></div>",
+      "css": ".ds-chip { display:inline-block; background: rgba(5,6,15,0.34); border: 1px solid rgba(255,255,255,0.22); color:#fff; border-radius: 18px; padding: 7px 12px; font: 600 14px/20px sans-serif; letter-spacing: 0.2px; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Rail Button",
+      "kind": "custom",
+      "refersTo": "rail-button",
+      "description": "52dp round glyph button with a label pill; springs down on press.",
+      "html": "<div style=\"background:#1f4f9a;padding:16px;display:inline-block\"><div class=\"ds-rail\"><span class=\"ds-rail-circle\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2.04\" stroke-linecap=\"round\"><path d=\"M12 4.8v14.4M4.8 12h14.4\"/></svg></span><span class=\"ds-rail-label\">Add</span></div></div>",
+      "css": ".ds-rail { display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; transition: transform .15s; } .ds-rail:active { transform: scale(0.86); } .ds-rail-circle { width:52px; height:52px; border-radius:50%; background: rgba(5,6,15,0.4); display:flex; align-items:center; justify-content:center; } .ds-rail-label { background: rgba(5,6,15,0.4); color:#fff; border-radius:10px; padding:2px 7px; font: 500 11px/14px sans-serif; letter-spacing: 0.3px; text-shadow: 0 2px 6px rgba(5,6,15,0.8); }"
+    },
+    {
+      "name": "Hint Link",
+      "kind": "nav",
+      "refersTo": "hint-link",
+      "description": "Text and chevron links under the hero (Readings, next place). The in-scene navigation.",
+      "html": "<div style=\"background:#1b2745;padding:12px\"><a class=\"ds-hint\">Readings <svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\" fill=\"none\" stroke=\"#fff\" stroke-width=\"1.87\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5.3 13.6L11 7.9l5.7 5.7\"/></svg></a></div>",
+      "css": ".ds-hint { display:inline-flex; align-items:center; gap:4px; min-height:48px; padding:0 6px; border-radius:24px; color:#fff; font: 600 14px/20px sans-serif; letter-spacing:.2px; cursor:pointer; } .ds-hint:hover { background: rgba(255,255,255,0.08); } .ds-hint:focus-visible { outline:2px solid #fff; }"
+    },
+    {
+      "name": "Retry Button",
+      "kind": "button",
+      "refersTo": "button-retry",
+      "description": "The one filled coral button. Appears only in the error state.",
+      "html": "<button class=\"ds-btn-retry\">Retry</button>",
+      "css": ".ds-btn-retry { background:#FF5A36; color:#2B0A02; border:none; height:52px; padding:0 24px; border-radius:26px; font: 600 14px/20px sans-serif; letter-spacing:.2px; cursor:pointer; transition: filter .15s; } .ds-btn-retry:hover { filter: brightness(1.08); } .ds-btn-retry:focus-visible { outline:2px solid #fff; outline-offset:2px; }"
+    },
+    {
+      "name": "Remove Action",
+      "kind": "button",
+      "refersTo": "action-remove",
+      "description": "Coral text action, its own 48dp target, never the whole row.",
+      "html": "<div style=\"background:#0B1230;padding:12px\"><button class=\"ds-remove\">Remove</button></div>",
+      "css": ".ds-remove { background:none; border:none; color:#FF5A36; min-height:48px; min-width:48px; padding:0 12px; border-radius:24px; font: 600 14px/20px sans-serif; letter-spacing:.2px; cursor:pointer; } .ds-remove:hover { background: rgba(255,90,54,0.12); } .ds-remove:focus-visible { outline:2px solid #FF5A36; }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "field-search",
+      "description": "Pill field on the night page; border turns coral on focus.",
+      "html": "<div style=\"background:#0B1230;padding:16px\"><input class=\"ds-field\" placeholder=\"Search a place\"></div>",
+      "css": ".ds-field { width:100%; box-sizing:border-box; height:56px; border-radius:28px; background: rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); color:#fff; padding:0 20px; font: 400 16px sans-serif; caret-color:#FF5A36; } .ds-field::placeholder { color:#8F9ABF; } .ds-field:focus { outline:none; border-color:#FF5A36; background: rgba(255,255,255,0.08); }"
+    },
+    {
+      "name": "Reading Row",
+      "kind": "custom",
+      "refersTo": "reading-row",
+      "description": "Freshness line, station, source and age, value. Solid line measured, dashed modelled, short stale.",
+      "html": "<div style=\"background:#1b2745;padding:8px 0\"><div class=\"ds-row\"><span class=\"ds-fl ds-fl-live\"></span><div class=\"ds-row-main\"><div class=\"ds-row-st\">Changi</div><div class=\"ds-row-src\">NEA via data.gov.sg · 3 min ago</div></div><div class=\"ds-row-val\">29.4°</div></div><div class=\"ds-row\"><span class=\"ds-fl ds-fl-model\"></span><div class=\"ds-row-main\"><div class=\"ds-row-st\">Model grid</div><div class=\"ds-row-src\">Open-Meteo · now</div></div><div class=\"ds-row-val\">29.1°</div></div></div>",
+      "css": ".ds-row { display:flex; align-items:center; gap:14px; padding:12px 24px; border-top:1px solid rgba(255,255,255,0.14); color:#fff; } .ds-fl { width:2.2px; height:34px; border-radius:2px; margin:0 1.9px; flex:none; } .ds-fl-live { background:#fff; } .ds-fl-model { background: repeating-linear-gradient(#fff 0 4px, transparent 4px 7px); } .ds-row-main { flex:1; } .ds-row-st { font: 500 19px/26px sans-serif; } .ds-row-src { font: 500 12px/16px sans-serif; letter-spacing:.3px; color:#C3CBE0; } .ds-row-val { font: 700 21px/27px sans-serif; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Hour Column",
+      "kind": "custom",
+      "refersTo": "reading-row",
+      "description": "One hour in the Next 24 hours strip: time, temperature, rain bar that grows with the amount.",
+      "html": "<div style=\"background:#1b2745;padding:12px;display:inline-block\"><div class=\"ds-hr\"><span class=\"ds-hr-t\">3pm</span><span class=\"ds-hr-temp\">31°</span><div class=\"ds-hr-slot\"><div class=\"ds-hr-bar\"></div></div><span class=\"ds-hr-mm\">2.0 mm</span></div></div>",
+      "css": ".ds-hr { width:58px; display:flex; flex-direction:column; align-items:center; color:#fff; } .ds-hr-t { font: 500 12px/16px sans-serif; color:#C3CBE0; } .ds-hr-temp { font: 600 17px/23px sans-serif; margin-top:40px; } .ds-hr-slot { height:56px; display:flex; align-items:flex-end; margin-top:10px; } .ds-hr-bar { width:8px; height:31px; border-radius:4px; background:#9CC7FF; } .ds-hr-mm { font: 500 11px/14px sans-serif; color:#9CC7FF; margin-top:4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Live Sky",
+    "overview": "Every saved place is a full-screen, painted-and-animated sky that is driven by that place's real readings. The interface is set straight onto the sky in white, over a dark reading scrim. There is no card, no bottom bar and no sheet. The weather is the surface; the type is written on it. The product is used outdoors, one-handed and in glances, so the first viewport answers one question (what is it doing, what changes next) and everything else is one step deeper.\n\nThe system is dark-first and atmospheric but not decorative: sky colour, cloud, rain, haze, lightning and lit windows all encode a real value. One saturated colour, coral, is spent only on things you can press. Freshness and source are drawn as line forms, never as colour alone.\n\nEverything visual is authored in code: scene layers are Compose Canvas, icons are drawn strokes, the freshness mark is a drawn line. There are no raster assets and no imported icon set.",
+    "keyCharacteristics": [
+      "Full-bleed live sky per place, parallax on the horizontal pager; detail scrolls up over the same sky, dimmed.",
+      "White type directly on scene, protected by scrims and translucent pills; no cards.",
+      "Coral is the single action colour. Nothing decorative is coral.",
+      "Light, giant hero numeral (no tabular figures on it); tabular figures everywhere else.",
+      "Source, station and age on every reading, with freshness as line form.",
+      "Motion is entrance stagger, press spring and ambient sky; it is gated off when animator scale is 0."
+    ],
+    "rules": [
+      { "name": "The One Coral Rule", "body": "Coral marks only what can be pressed or is the focused input. Sun gold, rain blue and window gold are data, never actions. If a new element is coral and not tappable, it is wrong.", "section": "colors" },
+      { "name": "The Dark Ground Rule", "body": "Text on the sky always sits on a dark, even ground: bottom scrim, top fade, or a translucent scrim-black pill. The scene is never made lighter to be prettier at the cost of the text.", "section": "colors" },
+      { "name": "The Tabular Rule", "body": "Every style carries tnum except the hero numeral, which is set loose and light. Numbers in columns and live-updating values must not jitter.", "section": "typography" },
+      { "name": "The Plain Language Rule", "body": "Air and UV are spoken as words (Good, High) beside the number; the number never stands alone.", "section": "typography" },
+      { "name": "The Dim, Don't Cover Rule", "body": "New content over the scene arrives by dimming the sky and setting type on it, never by sliding an opaque card over it.", "section": "elevation" },
+      { "name": "The Soft Bottom Rule", "body": "Clouds end in a fading gradient (shade at 12% alpha) so there is no hard shared horizon, and cloud scale is capped.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep coral (#FF5A36) for pressable things and the focused field only.",
+      "Do put a dark ground (scrim, fade or scrim-black pill at 0.34 to 0.5 alpha) under any text that sits on the sky.",
+      "Do show source, station and age on every reading, with the freshness line form (solid, dashed, short) beside it.",
+      "Do keep 48dp minimum touch targets and sp type that scales with system font size, capping only the hero numeral at 1.3x.",
+      "Do author new scene elements as Canvas layers with their own parallax, and gate ambient motion behind the reduced-motion check.",
+      "Do draw new icons in Glyphs.kt in the existing single stroke weight with round caps.",
+      "Do keep all copy in string resources.",
+      "Do say air and UV in words as well as numbers."
+    ],
+    "donts": [
+      "Don't put weather data on a flat card over a flat background; the sky is the surface.",
+      "Don't add a bottom navigation bar or bottom sheet; navigation is the pager, the readings scroll, and the hints.",
+      "Don't make a row a button when it holds a destructive action; the destructive control is its own labelled 48dp target.",
+      "Don't encode freshness or air level in colour alone.",
+      "Don't use stock or imported icons.",
+      "Don't apply tabular figures to the hero numeral.",
+      "Don't imitate NEA or government branding."
+    ],
+    "knownGaps": [
+      "System sans only; no bundled display face (refused by the craft floor for an own-world; not canonized as brand voice).",
+      "Legend of three sentences sits above the first reading.",
+      "Skyline still shows behind the readings text.",
+      "Hero Live/Stale threshold (10 min) differs from per-row freshness logic.",
+      "Age text does not tick; no Undo on Remove; no previous-place hint.",
+      "Reduced motion gates only on animator scale 0; lightning not softened.",
+      "Not built: alerts, map, dengue, units toggle, tablet layout, other-country adapters.",
+      "Finish review had no detector run; no raster assets (code-led)."
+    ]
+  }
+}

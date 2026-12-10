@@ -1,0 +1,147 @@
+package app.brolly.data
+
+import java.time.OffsetDateTime
+import kotlin.math.cos
+import kotlin.math.sqrt
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Country adapter for Singapore (NEA via data.gov.sg open real-time APIs).
+ * Adds station-level readings, PSI and the 2-hour area forecast on top of the global baseline.
+ */
+object Singapore {
+    private const val BASE = "https://api-open.data.gov.sg/v2/real-time/api"
+    private const val SOURCE = "NEA via data.gov.sg"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // National feeds are the same for every place, so share one snapshot for a few minutes.
+    // This also keeps us well inside the open API's rate limit.
+    private val snapshots = HashMap<String, Pair<Long, String>>()
+    private const val TTL_MS = 4 * 60_000L
+
+    private suspend fun getShared(path: String): String {
+        val now = System.currentTimeMillis()
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < TTL_MS } }?.let { return it.second }
+        delay(450) // space real requests apart: the open API answers bursts with HTTP 429
+        val body = Http.get("$BASE/$path")
+        synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
+        return body
+    }
+
+    fun covers(p: Place): Boolean = p.lat in 1.15..1.50 && p.lon in 103.55..104.10
+
+    class Result(
+        val readings: List<Reading>,
+        val temp: Reading?,
+        val rain: Reading?,
+        val humidity: Reading?,
+        val wind: Reading?,
+        val air: AirQuality?,
+        val sky: Sky?,
+        val outlook: String?,
+    )
+
+    private class Station(val id: String, val name: String, val lat: Double, val lon: Double)
+
+    suspend fun fetch(p: Place): Result {
+        val readings = ArrayList<Reading>()
+        var temp: Reading? = null
+        var rain: Reading? = null
+        var humidity: Reading? = null
+        var wind: Reading? = null
+
+        suspend fun station(path: String, kind: String, unit: String, cadence: Int, scale: Double = 1.0): List<Reading> {
+            val root = runCatching { json.parseToJsonElement(getShared(path)).jsonObject["data"]!!.jsonObject }.getOrNull() ?: return emptyList()
+            val stations = root["stations"]!!.jsonArray.map {
+                val o = it.jsonObject
+                val loc = o["location"]!!.jsonObject
+                Station(
+                    o["id"]!!.jsonPrimitive.content,
+                    o["name"]!!.jsonPrimitive.content,
+                    loc["latitude"]!!.jsonPrimitive.content.toDouble(),
+                    loc["longitude"]!!.jsonPrimitive.content.toDouble(),
+                )
+            }.associateBy { it.id }
+            val latest = root["readings"]!!.jsonArray.firstOrNull()?.jsonObject ?: return emptyList()
+            val at = OffsetDateTime.parse(latest["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
+            return latest["data"]!!.jsonArray.mapNotNull {
+                val o = it.jsonObject
+                val st = stations[o["stationId"]!!.jsonPrimitive.content] ?: return@mapNotNull null
+                val v = o["value"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence)
+            }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
+                .take(3).map { it.second }
+        }
+
+        // The open API rate-limits bursts (HTTP 429), so requests are spaced.
+        station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
+        station("rainfall", "rain", "mm", 5).also { rain = it.firstOrNull(); readings += it }
+        station("relative-humidity", "humidity", "%", 5).also { humidity = it.firstOrNull(); readings += it }
+        station("wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
+
+        var air: AirQuality? = null
+        runCatching {
+            val root = json.parseToJsonElement(getShared("psi")).jsonObject["data"]!!.jsonObject
+            val regions = root["regionMetadata"]!!.jsonArray.map {
+                val o = it.jsonObject
+                val l = o["labelLocation"]!!.jsonObject
+                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
+            }
+            val near = regions.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
+            val item = root["items"]!!.jsonArray.last().jsonObject
+            val at = OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
+            val psi = item["readings"]!!.jsonObject["psi_twenty_four_hourly"]!!.jsonObject[near.id]!!.jsonPrimitive.content.toDouble().toInt()
+            air = AirQuality(psi, "PSI", SOURCE, at)
+            readings += Reading("air", psi.toDouble(), "PSI", "${near.name.replaceFirstChar { it.uppercase() }} region", SOURCE, at, 60)
+        }
+
+        var sky: Sky? = null
+        var outlook: String? = null
+        runCatching {
+            val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
+            val areas = root["area_metadata"]!!.jsonArray.map {
+                val o = it.jsonObject
+                val l = o["label_location"]!!.jsonObject
+                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
+            }
+            val near = areas.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
+            val item = root["items"]!!.jsonArray.last().jsonObject
+            val text = item["forecasts"]!!.jsonArray
+                .map { it.jsonObject }
+                .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
+                ?.get("forecast")?.jsonPrimitive?.content
+            if (text != null) {
+                outlook = text
+                sky = skyFromForecast(text)
+            }
+        }
+
+        return Result(readings, temp, rain, humidity, wind, air, sky, outlook)
+    }
+
+    private fun skyFromForecast(text: String): Sky? {
+        val t = text.lowercase()
+        return when {
+            "thunder" in t -> Sky.Thunder
+            "heavy" in t && ("rain" in t || "shower" in t) -> Sky.Rain
+            "shower" in t || "rain" in t -> Sky.Rain
+            "haz" in t -> Sky.Haze
+            "cloudy" in t && "partly" in t -> Sky.PartlyCloudy
+            "cloudy" in t || "overcast" in t -> Sky.Overcast
+            "fair" in t || "sunny" in t -> Sky.Clear
+            else -> null
+        }
+    }
+
+    private fun dist(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val dx = (lon2 - lon1) * cos(Math.toRadians((lat1 + lat2) / 2))
+        val dy = lat2 - lat1
+        return sqrt(dx * dx + dy * dy) * 111.0
+    }
+}
