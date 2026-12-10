@@ -51,6 +51,20 @@ data class HourPoint(
     val isDay: Boolean,
 )
 
+/** One day of the daily forecast. dayStartMs is local midnight; offsetS is that place's UTC offset, so the day name is the place's own. */
+@Serializable
+data class DayPoint(
+    val dayStartMs: Long,
+    val offsetS: Int,
+    val highC: Double,
+    val lowC: Double,
+    val sky: Sky,
+    /** NEA's own summary line ("Afternoon thundery showers"), when it wrote one. */
+    val summary: String? = null,
+    /** Chance of rain, 0-100, where the source gives one. */
+    val rainChance: Int? = null,
+)
+
 /** One stretch of NEA's 24-hour forecast for the area (morning, afternoon, night), as NEA wrote it. */
 @Serializable
 data class OutlookPeriod(val startMs: Long, val endMs: Long, val text: String, val wet: Boolean)
@@ -85,6 +99,7 @@ data class PlaceWeather(
     val outlook: List<OutlookPeriod> = emptyList(),
     /** True when rain timing comes from NEA, not from the global model. */
     val neaTiming: Boolean = false,
+    val days: List<DayPoint> = emptyList(),
 )
 
 data class WeatherState(

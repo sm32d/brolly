@@ -113,6 +113,8 @@ class Repository(context: Context) {
             nowcastWet = nowcastWet,
             outlook = if (sg != null) outlook else emptyList(),
             neaTiming = nea,
+            days = (sg?.days?.takeIf { it.isNotEmpty() } ?: om.days.takeIf { it.isNotEmpty() }
+                ?: cached(p.id)?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
         )
         withContext(Dispatchers.IO) { cacheFile(p.id).writeText(json.encodeToString(PlaceWeather.serializer(), w)) }
         return w

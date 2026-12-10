@@ -151,9 +151,27 @@
     <string name="rain_tomorrow_morning">Showers expected tomorrow morning.</string>
     <string name="rain_tomorrow_afternoon">Showers expected tomorrow afternoon.</string>
     <string name="rain_tomorrow_night">Showers expected tomorrow night.</string>
-    <string name="outlook_title">Today, from NEA</string>
+    <string name="outlook_title">Coming up, from NEA</string>
     <string name="outlook_note">NEA\'s forecast for your part of Singapore</string>
-    <string name="outlook_morning">Morning</string>
-    <string name="outlook_afternoon">Afternoon</string>
-    <string name="outlook_night">Night</string>
+    <string name="outlook_morning">This morning</string>
+    <string name="outlook_afternoon">This afternoon</string>
+    <string name="outlook_night">Tonight</string>
+    <string name="outlook_tomorrow_morning">Tomorrow morning</string>
+    <string name="outlook_tomorrow_afternoon">Tomorrow afternoon</string>
+    <string name="outlook_tomorrow_night">Tomorrow night</string>
+
+    <!-- Daily forecast -->
+    <string name="days_title">Next days</string>
+    <string name="days_note_nea">NEA\'s outlook</string>
+    <string name="days_note_model">Computed by a forecast model</string>
+    <string name="day_tomorrow">Tomorrow</string>
+    <string name="day_rain_chance">%1$d%% chance of rain</string>
+    <string name="sky_word_clear">Clear</string>
+    <string name="sky_word_partly">Partly cloudy</string>
+    <string name="sky_word_overcast">Overcast</string>
+    <string name="sky_word_haze">Hazy</string>
+    <string name="sky_word_drizzle">Drizzle</string>
+    <string name="sky_word_rain">Rain</string>
+    <string name="sky_word_thunder">Thunderstorms</string>
+    <string name="sky_word_snow">Snow</string>
 </resources>

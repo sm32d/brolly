@@ -28,6 +28,7 @@ object OpenMeteo {
         val minutesToRain: Int?,
         /** Next rain that has not started yet; unlike minutesToRain it never reports 0 for rain the model says is falling now. */
         val minutesToUpcomingRain: Int? = null,
+        val days: List<DayPoint> = emptyList(),
     )
 
     suspend fun forecast(p: Place, nowMs: Long): Forecast {
@@ -35,7 +36,8 @@ object OpenMeteo {
             "&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index" +
             "&hourly=temperature_2m,precipitation,weather_code,is_day" +
             "&minutely_15=precipitation&forecast_minutely_15=8" +
-            "&forecast_days=2&timezone=GMT&timeformat=unixtime"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+            "&forecast_days=7&timezone=auto&timeformat=unixtime"
         val root = json.parseToJsonElement(Http.get(url)).jsonObject
         val cur = root["current"]!!.jsonObject
         val code = cur["weather_code"]?.jsonPrimitive?.intOrNull ?: 0
@@ -94,7 +96,25 @@ object OpenMeteo {
             if (first != null) upcoming = ((first.timeMs - nowMs) / 60_000L).toInt().coerceAtLeast(1)
         }
 
+        val offset = root["utc_offset_seconds"]?.jsonPrimitive?.intOrNull ?: 0
+        val daily = runCatching {
+            val d = root["daily"]!!.jsonObject
+            val dt = d.longs("time")
+            val hi = d.doubles("temperature_2m_max")
+            val lo = d.doubles("temperature_2m_min")
+            val dc = d.doubles("weather_code")
+            val pp = d["precipitation_probability_max"] as? JsonArray
+            dt.indices.map { i ->
+                DayPoint(
+                    dayStartMs = dt[i] * 1000, offsetS = offset, highC = hi.getOrElse(i) { 0.0 }, lowC = lo.getOrElse(i) { 0.0 },
+                    sky = skyFromWmo(dc.getOrElse(i) { 0.0 }.toInt()),
+                    rainChance = pp?.getOrNull(i)?.jsonPrimitive?.intOrNull,
+                )
+            }
+        }.getOrDefault(emptyList())
+
         return Forecast(
+            days = daily,
             tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
             humidity = cur["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
             rainMmH = rainNow,

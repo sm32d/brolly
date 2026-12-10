@@ -52,6 +52,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.brolly.R
 import app.brolly.data.AirQuality
+import app.brolly.data.DayPoint
+import app.brolly.data.Sky
 import app.brolly.data.Freshness
 import app.brolly.data.band
 import app.brolly.data.HourPoint
@@ -136,9 +138,15 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
                 val zone = java.time.ZoneId.of("Asia/Singapore")
                 weather.outlook.take(3).forEach { p ->
                     val hour = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour
+                    // a stretch that began earlier today is named for today, one that starts tomorrow says so
+                    val tomorrow = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).toLocalDate() > java.time.Instant.now().atZone(zone).toLocalDate()
+                    val part = if (hour in 5..11) 0 else if (hour in 12..17) 1 else 2
                     Column(Modifier.weight(1f)) {
                         Text(
-                            stringResource(if (hour in 5..11) R.string.outlook_morning else if (hour in 12..17) R.string.outlook_afternoon else R.string.outlook_night),
+                            stringResource(
+                                if (tomorrow) intArrayOf(R.string.outlook_tomorrow_morning, R.string.outlook_tomorrow_afternoon, R.string.outlook_tomorrow_night)[part]
+                                else intArrayOf(R.string.outlook_morning, R.string.outlook_afternoon, R.string.outlook_night)[part],
+                            ),
                             style = MaterialTheme.typography.labelMedium, color = Soft,
                         )
                         Text(
@@ -161,6 +169,22 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             }
             Spacer(Modifier.size(12.dp))
             HourStrip(weather)
+        }
+    }
+    // Daily forecast: tomorrow onwards. NEA's own outlook in Singapore, a forecast model elsewhere.
+    val upcoming = weather.days.filter { d ->
+        val off = java.time.ZoneOffset.ofTotalSeconds(d.offsetS)
+        java.time.Instant.ofEpochMilli(d.dayStartMs).atOffset(off).toLocalDate() > java.time.Instant.now().atOffset(off).toLocalDate()
+    }.take(6)
+    if (upcoming.isNotEmpty()) item(key = "d-days") {
+        Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
+            SectionTitle(stringResource(R.string.days_title))
+            Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FreshnessLine(Freshness.Model, Soft, height = 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(if (weather.neaTiming) R.string.days_note_nea else R.string.days_note_model), style = MaterialTheme.typography.labelMedium, color = Soft)
+            }
+            upcoming.forEach { d -> DayRow(d) }
         }
     }
     item(key = "d-readings") {
@@ -200,6 +224,44 @@ private fun kindRes(kind: String) = when (kind) {
     "wind" -> R.string.kind_wind
     "uv" -> R.string.kind_uv
     else -> R.string.kind_air
+}
+
+@Composable
+private fun DayRow(d: DayPoint) {
+    val off = java.time.ZoneOffset.ofTotalSeconds(d.offsetS)
+    val date = java.time.Instant.ofEpochMilli(d.dayStartMs).atOffset(off).toLocalDate()
+    val isTomorrow = date == java.time.Instant.now().atOffset(off).toLocalDate().plusDays(1)
+    val name = if (isTomorrow) stringResource(R.string.day_tomorrow)
+        else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+    val word = d.summary ?: stringResource(
+        when (d.sky) {
+            Sky.Clear -> R.string.sky_word_clear
+            Sky.PartlyCloudy -> R.string.sky_word_partly
+            Sky.Overcast -> R.string.sky_word_overcast
+            Sky.Haze -> R.string.sky_word_haze
+            Sky.Drizzle -> R.string.sky_word_drizzle
+            Sky.Rain -> R.string.sky_word_rain
+            Sky.Thunder -> R.string.sky_word_thunder
+            Sky.Snow -> R.string.sky_word_snow
+        },
+    )
+    val chance = d.rainChance?.takeIf { it >= 30 }
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            SkyGlyph(d.sky, true, Modifier, 32.dp)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
+                Text(
+                    if (chance != null) "$word · ${stringResource(R.string.day_rain_chance, chance)}" else word,
+                    style = MaterialTheme.typography.labelMedium, color = if (d.sky == Sky.Rain || d.sky == Sky.Thunder || d.sky == Sky.Drizzle) RainBlue else Soft,
+                )
+            }
+            Text(Fmt.tempInt(d.highC), style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(Fmt.tempInt(d.lowC), Modifier.padding(start = 12.dp).widthIn(min = 36.dp), style = MaterialTheme.typography.titleMedium, color = Soft)
+        }
+    }
 }
 
 @Composable

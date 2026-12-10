@@ -26,7 +26,7 @@ object Singapore {
     private const val TTL_MS = 4 * 60_000L
 
     // The day's forecast changes a few times a day, so it is fetched far less often than the live readings.
-    private fun ttl(path: String) = if (path == "twenty-four-hr-forecast") 30 * 60_000L else TTL_MS
+    private fun ttl(path: String) = if (path == "twenty-four-hr-forecast" || path == "four-day-outlook") 30 * 60_000L else TTL_MS
     // A forecast that is a few hours old still beats showing nothing when the open API is busy.
     private const val STALE_OK_MS = 6 * 3_600_000L
 
@@ -62,6 +62,7 @@ object Singapore {
         val sky: Sky?,
         val outlook: String?,
         val periods: List<OutlookPeriod> = emptyList(),
+        val days: List<DayPoint> = emptyList(),
     )
 
     private class Station(val id: String, val name: String, val lat: Double, val lon: Double)
@@ -100,6 +101,7 @@ object Singapore {
         // Later reads of the same feeds come from the shared snapshot.
         runCatching { getShared("two-hr-forecast") }
         runCatching { getShared("twenty-four-hr-forecast") }
+        runCatching { getShared("four-day-outlook") }
 
         // The open API rate-limits bursts (HTTP 429), so requests are spaced.
         station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
@@ -163,7 +165,25 @@ object Singapore {
             }.distinctBy { it.startMs }.sortedBy { it.startMs }.take(4)
         }
 
-        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, periods)
+        // NEA's 4-day outlook: the next few days, each with NEA's own summary line.
+        var days: List<DayPoint> = emptyList()
+        runCatching {
+            val records = json.parseToJsonElement(getShared("four-day-outlook")).jsonObject["data"]!!.jsonObject["records"]!!.jsonArray
+            days = records.first().jsonObject["forecasts"]!!.jsonArray.map { f ->
+                val o = f.jsonObject
+                val ts = OffsetDateTime.parse(o["timestamp"]!!.jsonPrimitive.content)
+                val fc = o["forecast"]!!.jsonObject
+                val t = o["temperature"]!!.jsonObject
+                DayPoint(
+                    dayStartMs = ts.toInstant().toEpochMilli(), offsetS = ts.offset.totalSeconds,
+                    highC = t["high"]!!.jsonPrimitive.content.toDouble(), lowC = t["low"]!!.jsonPrimitive.content.toDouble(),
+                    sky = skyFromForecast(fc["text"]!!.jsonPrimitive.content) ?: Sky.Overcast,
+                    summary = fc["summary"]?.jsonPrimitive?.content,
+                )
+            }
+        }
+
+        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, periods, days)
     }
 
     // Rough centres of NEA's five forecast regions.
