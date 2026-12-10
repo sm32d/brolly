@@ -353,7 +353,7 @@ private fun Info(
         Text(
             headline(ctx, w),
             style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-            color = OnScene, modifier = clearRail.reveal(settled, 140),
+            color = OnScene, modifier = clearRail.reveal(settled, 140).padding(end = 24.dp),
         )
         Spacer(Modifier.height(14.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
