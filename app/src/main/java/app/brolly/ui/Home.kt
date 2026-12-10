@@ -238,6 +238,22 @@ private fun PlacePage(
         androidx.activity.compose.BackHandler(enabled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) {
             scope.launch { list.animateScrollToItem(0) }
         }
+        // Pull down at the top to refresh. The view model refuses a place it tried in the last 20 s, so
+        // repeated pulls never become repeated requests; the spinner simply settles back.
+        val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = onRetry,
+            state = pull,
+            modifier = Modifier.fillMaxSize(),
+            indicator = {
+                // the corner spinner already shows an active refresh; this only follows the finger
+                if (!state.loading) Box(
+                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 56.dp)
+                        .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f); translationY = pull.distanceFraction.coerceIn(0f, 1.4f) * 40.dp.toPx() },
+                ) { LoadingIndicator(Modifier.size(40.dp), color = Color.White) }
+            },
+        ) {
         LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = w != null) {
             item(key = "hero") {
                 Box(
@@ -259,6 +275,7 @@ private fun PlacePage(
                 }
             }
             if (w != null) details(place, w, onShare, onPin)
+        }
         }
 
         // content slides under the clock and the place name: a near-solid top fade keeps both legible

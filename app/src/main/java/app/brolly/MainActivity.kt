@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
                             embedded = true,
                             active = active,
                             onOpenSettings = { showSettings = true },
+                            refreshing = states.values.any { it.loading },
+                            onRefresh = vm::pullAll,
                         )
                     },
                     focusPlaceId = focusId,

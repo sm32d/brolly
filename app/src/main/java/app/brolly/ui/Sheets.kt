@@ -404,6 +404,8 @@ fun PlacesScreen(
     embedded: Boolean = false,
     active: Boolean = true,
     onOpenSettings: () -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
 ) {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -495,7 +497,11 @@ fun PlacesScreen(
                     ),
                 )
                 Spacer(Modifier.size(8.dp))
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = refreshing && query.isBlank(),
+                    onRefresh = { if (query.isBlank()) onRefresh() },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) {
                     when {
                         searching -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).size(56.dp), color = Color.White)
                         query.trim().length < 2 -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {

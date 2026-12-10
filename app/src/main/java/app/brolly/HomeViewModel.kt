@@ -1,4 +1,4 @@
-﻿package app.brolly
+package app.brolly
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -38,6 +38,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called when the app comes back to the foreground: stale places refresh, fresh ones are left alone. */
     fun refreshAll() = _places.value.forEach { refresh(it.id) }
+
+    /** Pull-to-refresh on the Places page: every place, past the 5-minute freshness rule but never past the 20 s per-place limit. */
+    fun pullAll() = _places.value.forEach { refresh(it.id, force = true) }
 
     init {
         viewModelScope.launch {
