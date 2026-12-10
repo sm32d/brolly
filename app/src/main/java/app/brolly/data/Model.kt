@@ -51,6 +51,10 @@ data class HourPoint(
     val isDay: Boolean,
 )
 
+/** One stretch of NEA's 24-hour forecast for the area (morning, afternoon, night), as NEA wrote it. */
+@Serializable
+data class OutlookPeriod(val startMs: Long, val endMs: Long, val text: String, val wet: Boolean)
+
 @Serializable
 data class AirQuality(val value: Int, val scale: String, val source: String, val observedAtMs: Long)
 
@@ -75,6 +79,12 @@ data class PlaceWeather(
     val readings: List<Reading>,
     /** Gauge behind rainMmH when it is measured, so the hero can name it when it differs from the temperature station. */
     val rainSource: String? = null,
+    /** NEA's 2-hour forecast for this area says showers while no gauge nearby is wet yet. Singapore only. */
+    val nowcastWet: Boolean = false,
+    /** NEA's 24-hour forecast periods for the area, soonest first. Empty outside Singapore. */
+    val outlook: List<OutlookPeriod> = emptyList(),
+    /** True when rain timing comes from NEA, not from the global model. */
+    val neaTiming: Boolean = false,
 )
 
 data class WeatherState(

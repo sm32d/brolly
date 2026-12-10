@@ -46,6 +46,7 @@ object Singapore {
         val air: AirQuality?,
         val sky: Sky?,
         val outlook: String?,
+        val periods: List<OutlookPeriod> = emptyList(),
     )
 
     private class Station(val id: String, val name: String, val lat: Double, val lon: Double)
@@ -124,8 +125,34 @@ object Singapore {
             }
         }
 
-        return Result(readings, temp, rain, humidity, wind, air, sky, outlook)
+        // NEA's 24-hour forecast: a period each for morning, afternoon and night, per part of the island.
+        var periods: List<OutlookPeriod> = emptyList()
+        runCatching {
+            val region = REGIONS.minByOrNull { dist(p.lat, p.lon, it.second, it.third) }!!.first
+            val now = System.currentTimeMillis()
+            val records = json.parseToJsonElement(getShared("twenty-four-hr-forecast")).jsonObject["data"]!!.jsonObject["records"]!!.jsonArray
+            periods = records.flatMap { rec ->
+                rec.jsonObject["periods"]!!.jsonArray.mapNotNull { per ->
+                    val o = per.jsonObject
+                    val tp = o["timePeriod"]!!.jsonObject
+                    val start = OffsetDateTime.parse(tp["start"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
+                    val end = OffsetDateTime.parse(tp["end"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
+                    val text = o["regions"]!!.jsonObject[region]!!.jsonObject["text"]!!.jsonPrimitive.content
+                    if (end <= now) null else OutlookPeriod(start, end, text, isWet(text))
+                }
+            }.distinctBy { it.startMs }.sortedBy { it.startMs }.take(4)
+        }
+
+        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, periods)
     }
+
+    // Rough centres of NEA's five forecast regions.
+    private val REGIONS = listOf(
+        Triple("central", 1.350, 103.820), Triple("east", 1.350, 103.940), Triple("north", 1.430, 103.820),
+        Triple("south", 1.280, 103.830), Triple("west", 1.350, 103.700),
+    )
+
+    fun isWet(text: String): Boolean = text.lowercase().let { "shower" in it || "rain" in it || "thunder" in it }
 
     private fun skyFromForecast(text: String): Sky? {
         val t = text.lowercase()

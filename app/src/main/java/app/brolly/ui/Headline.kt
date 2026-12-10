@@ -18,6 +18,8 @@ fun headline(c: Context, w: PlaceWeather): String {
             else -> if (w.minutesToRain == 0) c.getString(R.string.rain_now) else c.getString(R.string.sky_rain)
         }
         w.sky == Sky.Snow -> c.getString(R.string.sky_snow)
+        w.neaTiming && w.nowcastWet -> c.getString(R.string.rain_nowcast)
+        w.neaTiming && outlookLine(c, w) != null -> outlookLine(c, w)!!
         w.minutesToRain != null && w.minutesToRain in 1..119 -> c.getString(R.string.rain_in_min, roundTo15(w.minutesToRain))
         w.minutesToRain != null -> c.getString(R.string.rain_in_h, (w.minutesToRain + 30) / 60)
         else -> when (w.sky) {
@@ -39,6 +41,23 @@ fun headline(c: Context, w: PlaceWeather): String {
         else -> null
     }
     return listOfNotNull(first, second).joinToString(" ")
+}
+
+/** NEA's next wet stretch in its 24-hour forecast, as a sentence ("Showers expected this afternoon."), or null if none. */
+private fun outlookLine(c: Context, w: PlaceWeather): String? {
+    val now = System.currentTimeMillis()
+    val zone = java.time.ZoneId.of("Asia/Singapore")
+    // a stretch already under way only counts while more than an hour of it is left
+    val p = w.outlook.firstOrNull { it.wet && it.endMs - now > 60 * 60_000L } ?: return null
+    val start = java.time.Instant.ofEpochMilli(maxOf(p.startMs, now)).atZone(zone)
+    val tomorrow = p.startMs > now && start.toLocalDate() != java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val part = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour.let { if (it in 5..11) 0 else if (it in 12..17) 1 else 2 }
+    return c.getString(
+        when {
+            tomorrow -> intArrayOf(R.string.rain_tomorrow_morning, R.string.rain_tomorrow_afternoon, R.string.rain_tomorrow_night)[part]
+            else -> intArrayOf(R.string.rain_this_morning, R.string.rain_this_afternoon, R.string.rain_tonight)[part]
+        },
+    )
 }
 
 // The model runs on a 15-minute grid, so never claim finer than that.

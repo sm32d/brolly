@@ -142,4 +142,18 @@
     <string name="about_vs_body">A solid bar beside a reading means a weather station measured it. A dashed bar means a forecast model computed it, which is what you see where no station reports. A short bar means the reading is getting old.</string>
     <string name="about_licence_title">Brolly</string>
     <string name="about_licence_body">Free software under the GNU General Public License v3. Version %1$s.</string>
+
+    <!-- NEA rain outlook (Singapore) -->
+    <string name="rain_nowcast">Showers expected in the next 2 hours.</string>
+    <string name="rain_this_morning">Showers expected this morning.</string>
+    <string name="rain_this_afternoon">Showers expected this afternoon.</string>
+    <string name="rain_tonight">Showers expected tonight.</string>
+    <string name="rain_tomorrow_morning">Showers expected tomorrow morning.</string>
+    <string name="rain_tomorrow_afternoon">Showers expected tomorrow afternoon.</string>
+    <string name="rain_tomorrow_night">Showers expected tomorrow night.</string>
+    <string name="outlook_title">Today, from NEA</string>
+    <string name="outlook_note">NEA\'s forecast for your part of Singapore</string>
+    <string name="outlook_morning">Morning</string>
+    <string name="outlook_afternoon">Afternoon</string>
+    <string name="outlook_night">Night</string>
 </resources>

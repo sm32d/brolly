@@ -123,6 +123,34 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             ) { GlyphIcon(Glyph.Share, OnScene, size = 24.dp) }
         }
     }
+    if (weather.outlook.isNotEmpty()) item(key = "d-outlook") {
+        Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
+            SectionTitle(stringResource(R.string.outlook_title))
+            Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FreshnessLine(Freshness.Model, Soft, height = 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.outlook_note), style = MaterialTheme.typography.labelMedium, color = Soft)
+            }
+            Spacer(Modifier.size(12.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                val zone = java.time.ZoneId.of("Asia/Singapore")
+                weather.outlook.take(3).forEach { p ->
+                    val hour = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(if (hour in 5..11) R.string.outlook_morning else if (hour in 12..17) R.string.outlook_afternoon else R.string.outlook_night),
+                            style = MaterialTheme.typography.labelMedium, color = Soft,
+                        )
+                        Text(
+                            p.text.replace(" (Day)", "").replace(" (Night)", ""),
+                            Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMedium,
+                            color = if (p.wet) RainBlue else OnScene,
+                        )
+                    }
+                }
+            }
+        }
+    }
     item(key = "d-hours") {
         Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
             SectionTitle(stringResource(R.string.sheet_next_24))
