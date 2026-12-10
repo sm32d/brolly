@@ -25,14 +25,29 @@ object Singapore {
     private val snapshots = HashMap<String, Pair<Long, String>>()
     private const val TTL_MS = 4 * 60_000L
 
+    // The day's forecast changes a few times a day, so it is fetched far less often than the live readings.
+    private fun ttl(path: String) = if (path == "twenty-four-hr-forecast") 30 * 60_000L else TTL_MS
+    // A forecast that is a few hours old still beats showing nothing when the open API is busy.
+    private const val STALE_OK_MS = 6 * 3_600_000L
+
     private suspend fun getShared(path: String): String {
         val now = System.currentTimeMillis()
-        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < TTL_MS } }?.let { return it.second }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < ttl(path) } }?.let { return it.second }
         delay(450) // space real requests apart: the open API answers bursts with HTTP 429
-        // one patient retry: the open API sometimes answers a cold burst with 429
-        val body = runCatching { Http.get("$BASE/$path") }.getOrElse { delay(1500); Http.get("$BASE/$path") }
-        synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
-        return body
+        // patient retries with growing waits: the open API answers a cold burst with 429
+        var failure: Throwable? = null
+        for (wait in longArrayOf(0, 1500, 3500)) {
+            if (wait > 0) delay(wait)
+            val got = runCatching { Http.get("$BASE/$path") }
+            got.getOrNull()?.let { body ->
+                synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
+                return body
+            }
+            failure = got.exceptionOrNull()
+        }
+        // still failing: an older snapshot, if we have one, rather than nothing
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < STALE_OK_MS } }?.let { return it.second }
+        throw failure ?: IllegalStateException("no data for $path")
     }
 
     fun covers(p: Place): Boolean = p.lat in 1.15..1.50 && p.lon in 103.55..104.10
@@ -80,6 +95,11 @@ object Singapore {
             }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
                 .take(3).map { it.second }
         }
+
+        // The forecasts matter most, so they go first, while the open API is least likely to push back.
+        // Later reads of the same feeds come from the shared snapshot.
+        runCatching { getShared("two-hr-forecast") }
+        runCatching { getShared("twenty-four-hr-forecast") }
 
         // The open API rate-limits bursts (HTTP 429), so requests are spaced.
         station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }

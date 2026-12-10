@@ -84,7 +84,10 @@ class Repository(context: Context) {
 
         // In Singapore, NEA's own forecasts decide "will it rain": the 2-hour forecast for the next hours, the 24-hour
         // forecast for the rest of the day. The global model's rain timing is only used where NEA has nothing.
-        val nea = sg != null && (sg.sky != null || sg.periods.isNotEmpty())
+        // If the 24-hour forecast could not be fetched this time, keep the last one we had that is still current.
+        val outlook = sg?.periods?.takeIf { it.isNotEmpty() }
+            ?: cached(p.id)?.outlook?.filter { it.endMs > now }.orEmpty()
+        val nea = sg != null && (sg.sky != null || outlook.isNotEmpty())
         val nowcastWet = nea && rainMmH < 0.1 && (sg?.sky == Sky.Rain || sg?.sky == Sky.Thunder)
 
         val w = PlaceWeather(
@@ -108,7 +111,7 @@ class Repository(context: Context) {
             readings = readings,
             rainSource = rainRead?.station,
             nowcastWet = nowcastWet,
-            outlook = sg?.periods ?: emptyList(),
+            outlook = if (sg != null) outlook else emptyList(),
             neaTiming = nea,
         )
         withContext(Dispatchers.IO) { cacheFile(p.id).writeText(json.encodeToString(PlaceWeather.serializer(), w)) }
