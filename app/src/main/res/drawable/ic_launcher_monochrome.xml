@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Themed (Material You) layer. Only the alpha matters: the launcher tints this with the wallpaper palette.
+  The four panels of the colour icon become one canopy with the seams cut through as real gaps
+  (even-odd holes), so the shape still reads as an umbrella without any colour.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- canopy outline with three seam slivers punched out -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M23,55 C23,37 37,24 54,24 C71,24 85,37 85,55 Q77.25,50.5 69.5,55 Q61.75,50.5 54,55 Q46.25,50.5 38.5,55 Q30.75,50.5 23,55 Z
+                          M52.6,27 Q41.4,35 37.8,53.4 L39.2,53.4 Q42.6,35 55.4,27 Z
+                          M53.2,27 L53.2,53.2 L54.8,53.2 L54.8,27 Z
+                          M52.6,27 Q64.6,35 68.2,53.4 L69.6,53.4 Q65.4,35 55.4,27 Z" />
+
+    <!-- handle and finial -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,54 L54,76 C54,82.5 46.2,82.5 46.2,76.8" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51.6,24 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0 Z" />
+</vector>

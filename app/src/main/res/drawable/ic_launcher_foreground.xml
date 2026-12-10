@@ -1,18 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Brolly: an open canopy whose four panels are the sky changing, left to right:
+  clear (window gold), cloud, rain, storm. The handle and finial are coral, the one colour the app
+  keeps for what you can press, here the part you hold. Everything sits inside the 66dp safe zone.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- umbrella canopy -->
+
+    <!-- panel 1: clear -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,26 C36,26 24,38 22,54 C28,50 33,50 38,54 C42,50 48,50 54,54 C60,50 66,50 70,54 C75,50 80,50 86,54 C84,38 72,26 54,26 Z" />
-    <!-- handle -->
+        android:fillColor="#FFFFD98A"
+        android:strokeColor="#FF121C4D"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M23,55 C23,37 37,24 54,24 Q42,33 38.5,55 Q30.75,50.5 23,55 Z" />
+    <!-- panel 2: cloud -->
     <path
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="4"
+        android:fillColor="#FFEAF0FC"
+        android:strokeColor="#FF121C4D"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 Q42,33 38.5,55 Q46.25,50.5 54,55 Z" />
+    <!-- panel 3: rain -->
+    <path
+        android:fillColor="#FF9CC7FF"
+        android:strokeColor="#FF121C4D"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 L54,55 Q61.75,50.5 69.5,55 Q66,33 54,24 Z" />
+    <!-- panel 4: storm -->
+    <path
+        android:fillColor="#FF6A82CF"
+        android:strokeColor="#FF121C4D"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 Q66,33 69.5,55 Q77.25,50.5 85,55 C85,37 71,24 54,24 Z" />
+
+    <!-- handle: shaft and hook -->
+    <path
+        android:strokeColor="#FFFF5A36"
+        android:strokeWidth="3.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M54,54 L54,76 C54,81 48,81 48,76" />
+        android:pathData="M54,54 L54,76 C54,82.5 46.2,82.5 46.2,76.8" />
+    <!-- finial -->
+    <path
+        android:fillColor="#FFFF5A36"
+        android:pathData="M51.6,24 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0 Z" />
 </vector>
