@@ -26,6 +26,8 @@ object OpenMeteo {
         val observedAtMs: Long,
         val hours: List<HourPoint>,
         val minutesToRain: Int?,
+        /** Next rain that has not started yet; unlike minutesToRain it never reports 0 for rain the model says is falling now. */
+        val minutesToUpcomingRain: Int? = null,
     )
 
     suspend fun forecast(p: Place, nowMs: Long): Forecast {
@@ -51,7 +53,10 @@ object OpenMeteo {
             val ms = times[i] * 1000
             if (ms < nowMs - 30 * 60_000L) continue
             if (hours.size >= 24) break
-            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, rain.getOrElse(i) { 0.0 }, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5)
+            // Open-Meteo's hourly precipitation is the sum of the PRECEDING hour, so the rain that falls
+            // during the hour starting at this time is the next entry.
+            val ahead = rain.getOrElse(i + 1) { rain.getOrElse(i) { 0.0 } }
+            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5)
         }
 
         val rainNow = cur["precipitation"]?.jsonPrimitive?.doubleOrNull ?: 0.0
@@ -72,6 +77,23 @@ object OpenMeteo {
             if (first != null) minutes = (((first.timeMs - nowMs) / 60_000L).toInt()).coerceAtLeast(1)
         }
 
+        // The next rain that has NOT started yet, ignoring what the model says is falling right now. When a
+        // gauge says it is dry, this is the honest "rain in N min".
+        var upcoming: Int? = null
+        if (m != null) {
+            val mt = m.longs("time")
+            val mp = m.doubles("precipitation")
+            for (i in mt.indices) {
+                if (mt[i] * 1000 > nowMs && mp.getOrElse(i) { 0.0 } >= 0.1) {
+                    upcoming = ((mt[i] * 1000 - nowMs) / 60_000L).toInt().coerceAtLeast(1); break
+                }
+            }
+        }
+        if (upcoming == null) {
+            val first = hours.firstOrNull { it.timeMs > nowMs && it.rainMm >= 0.2 }
+            if (first != null) upcoming = ((first.timeMs - nowMs) / 60_000L).toInt().coerceAtLeast(1)
+        }
+
         return Forecast(
             tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
             humidity = cur["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
@@ -84,6 +106,7 @@ object OpenMeteo {
             observedAtMs = observed,
             hours = hours,
             minutesToRain = minutes,
+            minutesToUpcomingRain = upcoming,
         )
     }
 

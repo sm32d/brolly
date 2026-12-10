@@ -1,4 +1,4 @@
-﻿package app.brolly.data
+package app.brolly.data
 
 import android.content.Context
 import java.io.File
@@ -43,37 +43,50 @@ class Repository(context: Context) {
         val sg = if (Singapore.covers(p)) runCatching { Singapore.fetch(p) }.getOrNull() else null
         val air = sg?.air ?: OpenMeteo.usAqi(p)
 
+        // A station the user pinned for a kind moves to the front of that kind; the front reading drives the hero.
+        // If the pinned station is not among the nearest right now, the nearest one is used.
+        fun chosen(kind: String, nearest: Reading?): Reading? =
+            sg?.readings?.firstOrNull { it.kind == kind && it.station == p.pinned[kind] } ?: nearest
+
         val readings = ArrayList<Reading>()
-        sg?.readings?.let { readings += it }
+        sg?.readings?.let { all ->
+            readings += all.sortedBy { r -> if (r.station == p.pinned[r.kind]) 0 else 1 }
+        }
 
-        val temp = sg?.temp
+        val temp = chosen("temp", sg?.temp)
         val tempC = temp?.value ?: om.tempC
-        if (temp == null) readings += Reading("temp", om.tempC, "°C", "Weather model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        if (temp == null) readings += Reading("temp", om.tempC, "°C", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val rainRead = sg?.rain
+        val rainRead = chosen("rain", sg?.rain)
         val rainMmH = rainRead?.value ?: om.rainMmH
-        if (rainRead == null) readings += Reading("rain", om.rainMmH, "mm", "Weather model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        if (rainRead == null) readings += Reading("rain", om.rainMmH, "mm/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val hum = sg?.humidity?.value?.toInt() ?: om.humidity
-        if (sg?.humidity == null && om.humidity != null) readings += Reading("humidity", om.humidity.toDouble(), "%", "Weather model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        val humRead = chosen("humidity", sg?.humidity)
+        val hum = humRead?.value?.toInt() ?: om.humidity
+        if (sg?.humidity == null && om.humidity != null) readings += Reading("humidity", om.humidity.toDouble(), "%", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val wind = sg?.wind?.value ?: om.windKmh
-        if (sg?.wind == null && om.windKmh != null) readings += Reading("wind", om.windKmh, "km/h", "Weather model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        val wind = chosen("wind", sg?.wind)?.value ?: om.windKmh
+        if (sg?.wind == null && om.windKmh != null) readings += Reading("wind", om.windKmh, "km/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        om.uv?.let { readings += Reading("uv", it, "", "Weather model", "Open-Meteo", om.observedAtMs, 60, modelled = true) }
+        om.uv?.let { readings += Reading("uv", it, "", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true) }
         if (sg?.air == null && air != null) readings += Reading("air", air.value.toDouble(), air.scale, "Air quality model", air.source, air.observedAtMs, 60, modelled = true)
 
-        // Measured rain beats the model: if a nearby gauge is wet, the sky is wet.
+        // A nearby gauge beats any forecast, in both directions: wet gauge = wet sky, dry gauge = no "raining now"
+        // even if the 2-hour forecast says showers. Without a gauge the model decides.
+        val wetFamily = listOf(Sky.Rain, Sky.Thunder, Sky.Drizzle)
+        val forecastSky = sg?.sky ?: om.sky
         val sky = when {
-            rainRead != null && rainRead.value >= 0.5 && om.sky !in listOf(Sky.Rain, Sky.Thunder, Sky.Drizzle) -> sg?.sky?.takeIf { it == Sky.Rain || it == Sky.Thunder } ?: Sky.Rain
-            else -> sg?.sky ?: om.sky
+            rainRead != null && rainMmH >= 0.3 ->
+                if (om.sky == Sky.Thunder || sg?.sky == Sky.Thunder) Sky.Thunder else if (rainMmH >= 2.5) Sky.Rain else Sky.Drizzle
+            rainRead != null && forecastSky in wetFamily -> Sky.Overcast
+            else -> forecastSky
         }
 
         val w = PlaceWeather(
             placeId = p.id,
             fetchedAtMs = now,
             tempC = tempC,
-            tempSource = temp?.station ?: "Weather model",
+            tempSource = temp?.station ?: "Forecast model",
             tempObservedAtMs = temp?.observedAtMs ?: om.observedAtMs,
             tempModelled = temp == null,
             sky = sky,
@@ -84,9 +97,11 @@ class Repository(context: Context) {
             windFromDeg = om.windFromDeg,
             uv = om.uv,
             air = air,
-            minutesToRain = if (rainMmH >= 0.1) 0 else om.minutesToRain,
+            // a dry gauge outranks the model's "raining now": only a later forecast can still promise rain
+            minutesToRain = if (rainMmH >= 0.1) 0 else if (rainRead != null) om.minutesToUpcomingRain else om.minutesToRain,
             hours = om.hours,
             readings = readings,
+            rainSource = rainRead?.station,
         )
         withContext(Dispatchers.IO) { cacheFile(p.id).writeText(json.encodeToString(PlaceWeather.serializer(), w)) }
         return w

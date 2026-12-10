@@ -16,6 +16,8 @@ data class Place(
     val countryCode: String = "",
     val lat: Double,
     val lon: Double,
+    /** Station the user chose to drive the hero, per reading kind (kind -> station name). */
+    val pinned: Map<String, String> = emptyMap(),
 )
 
 @Serializable
@@ -28,6 +30,8 @@ data class Reading(
     val observedAtMs: Long,
     val cadenceMin: Int,
     val modelled: Boolean = false,
+    /** Straight-line distance from the place to the station; null for model data. */
+    val distanceKm: Double? = null,
 ) {
     fun freshness(nowMs: Long): Freshness = when {
         modelled -> Freshness.Model
@@ -69,6 +73,8 @@ data class PlaceWeather(
     val minutesToRain: Int?,
     val hours: List<HourPoint>,
     val readings: List<Reading>,
+    /** Gauge behind rainMmH when it is measured, so the hero can name it when it differs from the temperature station. */
+    val rainSource: String? = null,
 )
 
 data class WeatherState(

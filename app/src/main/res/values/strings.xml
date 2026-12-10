@@ -39,7 +39,16 @@
 
     <!-- source line -->
     <string name="measured_at">%1$s · %2$s</string>
-    <string name="model_at">Weather model · %1$s</string>
+    <string name="measured_at_rain">%1$s · rain from %2$s · %3$s</string>
+    <string name="model_at">Forecast model · %1$s</string>
+    <string name="model_source">Forecast model estimate</string>
+    <string name="label_temp">Temp</string>
+    <string name="label_rain">Rain</string>
+    <string name="updates_hourly">hourly</string>
+    <string name="your_pick">Your pick</string>
+    <string name="nearest">Nearest</string>
+    <string name="use_nearest">Use nearest station</string>
+    <string name="pin_lost">Your picked station is out of range right now, so the nearest is shown.</string>
     <string name="age_now">just now</string>
     <string name="age_min">%1$d min ago</string>
     <string name="age_h">%1$d h ago</string>
@@ -77,6 +86,18 @@
     <string name="removed_msg">%1$s removed</string>
     <string name="action_undo">Undo</string>
     <string name="action_done">Done</string>
+    <string name="pin_hint">Tap a station to show it above.</string>
+    <string name="pin_action">Show this station above</string>
+    <string name="sheet_now">Now</string>
+    <string name="sheet_forecast_note">Forecast hours are computed by a model, not read from stations.</string>
+    <string name="legend_measured">Measured</string>
+    <string name="legend_estimated">Estimated</string>
+    <string name="legend_stale">Out of date</string>
+    <string name="sheet_legend_note">Measured: read by a station near you. Estimated: computed by a forecast model (Open-Meteo), not read by any sensor.</string>
+    <string name="shown_above">Shown above</string>
+    <string name="show_stations">Show %1$d stations</string>
+    <string name="hide_stations">Hide stations</string>
+    <string name="action_open_readings">Show readings</string>
     <string name="move_down">Move %1$s down</string>
     <string name="reorder_handle">Reorder %1$s</string>
     <string name="places_hint">Drag the dots to reorder · swipe left to remove</string>

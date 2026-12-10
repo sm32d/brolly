@@ -110,6 +110,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.savePlaces(next) }
     }
 
+    /** Make one station drive the hero for a reading kind, remembered for this place. */
+    fun pinStation(placeId: String, kind: String, station: String) {
+        val next = _places.value.map { if (it.id == placeId) it.copy(pinned = if (station.isEmpty()) it.pinned - kind else it.pinned + (kind to station)) else it }
+        _places.value = next
+        viewModelScope.launch { repo.savePlaces(next) }
+        lastTry.remove(placeId)
+        refresh(placeId, force = true)
+    }
+
     /** Reorder: move a place one step earlier (-1) or later (+1) in the feed. */
     fun move(id: String, by: Int) {
         val list = _places.value.toMutableList()

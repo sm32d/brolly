@@ -29,7 +29,8 @@ object Singapore {
         val now = System.currentTimeMillis()
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < TTL_MS } }?.let { return it.second }
         delay(450) // space real requests apart: the open API answers bursts with HTTP 429
-        val body = Http.get("$BASE/$path")
+        // one patient retry: the open API sometimes answers a cold burst with 429
+        val body = runCatching { Http.get("$BASE/$path") }.getOrElse { delay(1500); Http.get("$BASE/$path") }
         synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
         return body
     }
@@ -74,14 +75,15 @@ object Singapore {
                 val o = it.jsonObject
                 val st = stations[o["stationId"]!!.jsonPrimitive.content] ?: return@mapNotNull null
                 val v = o["value"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-                st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence)
+                st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence, distanceKm = dist(p.lat, p.lon, st.lat, st.lon))
             }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
                 .take(3).map { it.second }
         }
 
         // The open API rate-limits bursts (HTTP 429), so requests are spaced.
         station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
-        station("rainfall", "rain", "mm", 5).also { rain = it.firstOrNull(); readings += it }
+        // The feed is "5 Minute Total Rainfall" in mm. x12 turns it into the hourly rate every other source uses (mm/h).
+        station("rainfall", "rain", "mm/h", 5, scale = 12.0).also { rain = it.firstOrNull(); readings += it }
         station("relative-humidity", "humidity", "%", 5).also { humidity = it.firstOrNull(); readings += it }
         station("wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
 
@@ -98,7 +100,7 @@ object Singapore {
             val at = OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
             val psi = item["readings"]!!.jsonObject["psi_twenty_four_hourly"]!!.jsonObject[near.id]!!.jsonPrimitive.content.toDouble().toInt()
             air = AirQuality(psi, "PSI", SOURCE, at)
-            readings += Reading("air", psi.toDouble(), "PSI", "${near.name.replaceFirstChar { it.uppercase() }} region", SOURCE, at, 60)
+            readings += Reading("air", psi.toDouble(), "PSI", "${near.name.replaceFirstChar { it.uppercase() }} region", SOURCE, at, 60, distanceKm = dist(p.lat, p.lon, near.lat, near.lon))
         }
 
         var sky: Sky? = null

@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                     states = states,
                     onPageSettled = { currentId = it.id; vm.refresh(it.id) },
                     onRetry = { vm.refresh(it.id, force = true) },
+                    onPinStation = { place, kind, station -> vm.pinStation(place.id, kind, station) },
                     onAdd = { showPlaces = true },
                     focusPlaceId = focusId,
                     onFocused = { focusId = null },

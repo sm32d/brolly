@@ -56,6 +56,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +100,7 @@ fun HomeFeed(
     states: Map<String, WeatherState>,
     onPageSettled: (Place) -> Unit,
     onRetry: (Place) -> Unit,
+    onPinStation: (Place, String, String) -> Unit = { _, _, _ -> },
     onAdd: () -> Unit,
     focusPlaceId: String? = null,
     onFocused: () -> Unit = {},
@@ -123,6 +125,9 @@ fun HomeFeed(
         places.getOrNull(pager.settledPage)?.let(onPageSettled)
     }
 
+    // How far the current place has scrolled into its readings: fades the dots out and the place name in.
+    var readingsDepth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+
     Box(modifier.fillMaxSize().background(Ink)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it].id }) { page ->
             val place = places[page]
@@ -135,13 +140,34 @@ fun HomeFeed(
                 visible = abs(offset) < 1.01f,
                 settled = page == pager.settledPage && abs(pager.currentPageOffsetFraction) < 0.01f,
                 nextName = places.getOrNull(page + 1)?.name,
+                prevName = places.getOrNull(page - 1)?.name,
+                onDepth = { if (page == pager.settledPage) readingsDepth = it },
+                onPrev = { if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } },
                 onRetry = { onRetry(place) },
                 onAdd = onAdd,
                 onShare = { state.weather?.let { shareWeather(ctx, place, it) } },
+                onPin = { kind, station -> onPinStation(place, kind, station) },
                 onNext = { if (page + 1 < places.size) scope.launch { pager.animateScrollToPage(page + 1) } },
             )
         }
-        PageDots(pager, places.size, Modifier.align(Alignment.TopCenter))
+        PageDots(pager, places.size, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 3f).coerceIn(0f, 1f) })
+        // Deep in the readings the dots give way to the place you are on, so you never lose it.
+        val cur = places.getOrNull(pager.settledPage)
+        val curTemp = cur?.let { states[it.id]?.weather?.tempC }
+        if (cur != null && curTemp != null) {
+            Box(
+                Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp)
+                    .graphicsLayer { alpha = ((readingsDepth - 0.3f) / 0.4f).coerceIn(0f, 1f) },
+            ) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF05060F).copy(alpha = 0.9f)) {
+                    Text(
+                        "${cur.name} · ${curTemp.roundToInt()}°",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 240.dp),
+                        style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -153,9 +179,13 @@ private fun PlacePage(
     visible: Boolean,
     settled: Boolean,
     nextName: String?,
+    prevName: String?,
+    onDepth: (Float) -> Unit,
+    onPrev: () -> Unit,
     onRetry: () -> Unit,
     onAdd: () -> Unit,
     onShare: () -> Unit,
+    onPin: (String, String) -> Unit,
     onNext: () -> Unit,
 ) {
     val w = state.weather
@@ -169,6 +199,9 @@ private fun PlacePage(
             derivedStateOf { if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / heightPx).coerceIn(0f, 1f) }
         }
 
+        // tell the pager how deep we are, but only while this is the page on screen
+        LaunchedEffect(settled) { androidx.compose.runtime.snapshotFlow { depth }.collect { if (settled) onDepth(it) } }
+
         SkyScene(
             sky = app.brolly.ui.scene.DebugSky.sky ?: w?.sky ?: Sky.Overcast,
             isDay = app.brolly.ui.scene.DebugSky.night?.not() ?: w?.isDay ?: true,
@@ -180,7 +213,7 @@ private fun PlacePage(
             modifier = Modifier.fillMaxSize(),
         )
         // the sky quietens as the readings come up, so the panel reads as the next layer
-        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF05060F).copy(alpha = 0.72f * depth)) })
+        Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF05060F).copy(alpha = 0.86f * depth)) })
 
         // Back from the readings returns to the sky first, then leaves the app
         androidx.activity.compose.BackHandler(enabled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) {
@@ -199,23 +232,23 @@ private fun PlacePage(
                         Empty(state, onRetry)
                     } else {
                         Info(
-                            place, w, settled, nextName, onNext,
+                            place, w, settled, nextName, onNext, prevName, onPrev,
                             onDetails = { scope.launch { list.animateScrollToItem(1) } },
                             modifier = Modifier.align(Alignment.BottomStart),
                         )
-                        Rail(onAdd, onShare, settled, Modifier.align(Alignment.CenterEnd))
+                        Rail(onAdd, settled, Modifier.align(Alignment.CenterEnd))
                     }
                 }
             }
-            if (w != null) details(place, w)
+            if (w != null) details(place, w, onShare, onPin)
         }
 
-        // content slides under the clock and place dots: a soft top fade keeps both legible
+        // content slides under the clock and the place name: a near-solid top fade keeps both legible
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp)
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 88.dp)
                 .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = maxOf(0.34f, 0.85f * depth)), Color.Transparent)))
+                    drawRect(Brush.verticalGradient(0f to Color(0xFF05060F).copy(alpha = maxOf(0.34f, 0.97f * depth)), 0.62f to Color(0xFF05060F).copy(alpha = 0.92f * depth), 1f to Color.Transparent))
                 },
         )
         TopStatus(state, w, Modifier.align(Alignment.TopEnd))
@@ -231,11 +264,15 @@ private fun Info(
     settled: Boolean,
     nextName: String?,
     onNext: () -> Unit,
+    prevName: String?,
+    onPrev: () -> Unit,
     onDetails: () -> Unit,
     modifier: Modifier,
 ) {
     val ctx = LocalContext.current
-    val now = System.currentTimeMillis()
+    val now = rememberNow()
+    // text keeps clear of the side buttons; the bottom row of hints may use the full width
+    val clearRail = Modifier.padding(end = 92.dp)
     val temp by animateFloatAsState(w.tempC.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "temp")
     val tempDesc = stringResource(R.string.temp_desc, temp.roundToInt())
     val air = w.air
@@ -245,9 +282,9 @@ private fun Info(
     Column(
         modifier
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(start = 24.dp, end = 92.dp, bottom = 12.dp),
+            .padding(start = 24.dp, bottom = 12.dp),
     ) {
-        Column(Modifier.reveal(settled, 0)) {
+        Column(clearRail.reveal(settled, 0)) {
             Text(place.name, style = MaterialTheme.typography.headlineMedium, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = listOf(place.region, place.country).filter { it.isNotBlank() }.joinToString(", ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -265,40 +302,73 @@ private fun Info(
             )
             Text("°", fontSize = 40.sp, fontWeight = FontWeight.Light, color = OnScene, modifier = Modifier.padding(top = 10.dp))
         }
-        Text(headline(ctx, w), style = MaterialTheme.typography.bodyLarge, color = OnScene, modifier = Modifier.reveal(settled, 140))
+        Text(
+            headline(ctx, w),
+            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+            color = OnScene, modifier = clearRail.reveal(settled, 140),
+        )
         Spacer(Modifier.height(14.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.reveal(settled, 210), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(clearRail.reveal(settled, 210), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) Chip(stringResource(R.string.chip_air, air.scale, air.value))
             w.uv?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) }
             if (w.rainMmH >= 0.1) Chip(stringResource(R.string.chip_rain, "%.1f".format(w.rainMmH)))
         }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.reveal(settled, 280), verticalAlignment = Alignment.CenterVertically) {
-            FreshnessLine(fresh, OnScene, height = 18.dp)
-            Spacer(Modifier.size(8.dp))
-            val source = if (w.tempModelled) stringResource(R.string.model_at, ageText(ctx, ageMin))
-            else stringResource(R.string.measured_at, w.tempSource, ageText(ctx, ageMin))
-            Text(source, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(4.dp))
+        // The source line is the way into the readings: tap it and the legend for its bar is right there.
+        // Each source gets its own line with its own age, so "Temp" and "Rain" are never mixed up
+        // and an age never wraps away from its station.
+        val rainRead = w.rainSource?.takeIf { it != w.tempSource }
+            ?.let { s -> w.readings.firstOrNull { it.kind == "rain" && !it.modelled && it.station == s } }
+        Row(
+            Modifier.padding(end = 24.dp).reveal(settled, 280).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = onDetails)
+                .heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f, fill = false)) {
+                if (w.tempModelled) SourceLine(fresh, null, stringResource(R.string.model_source), ageText(ctx, ageMin))
+                else SourceLine(fresh, if (rainRead != null) stringResource(R.string.label_temp) else null, w.tempSource, ageText(ctx, ageMin))
+                if (rainRead != null) SourceLine(rainRead.freshness(now), stringResource(R.string.label_rain), rainRead.station, ageText(ctx, rainRead.ageMinutes(now)))
+            }
+            GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.reveal(settled, 340), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp).reveal(settled, 340), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
+            }
             Hint(stringResource(R.string.action_stations), Glyph.ChevronUp, onDetails, leading = true)
-            Spacer(Modifier.weight(1f, fill = false).widthIn(min = 20.dp))
-            if (nextName != null) Hint(nextName, Glyph.ChevronRight, onNext, leading = false)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (nextName != null) Hint(nextName, Glyph.ChevronRight, onNext, leading = false)
+            }
         }
     }
 }
 
+/** One source: freshness bar, optional kind label, station (ellipsised) and age (never wrapped away). */
 @Composable
-private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boolean) {
+private fun SourceLine(fresh: Freshness, label: String?, station: String, age: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        FreshnessLine(fresh, OnScene, height = 18.dp)
+        Spacer(Modifier.size(8.dp))
+        val style = MaterialTheme.typography.labelMedium
+        if (label != null) Text("$label ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
+        Text(station, Modifier.weight(1f, fill = false), style = style, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(" · $age", style = style, color = OnSceneSoft, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boolean, flip: Boolean = false, modifier: Modifier = Modifier) {
+    val g = if (flip) Modifier.graphicsLayer { rotationZ = 180f } else Modifier
     Row(
-        Modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+        modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading) GlyphIcon(glyph, OnScene, size = 22.dp)
-        Text(text, style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 130.dp).padding(horizontal = 4.dp))
-        if (!leading) GlyphIcon(glyph, OnScene, size = 22.dp)
+        if (leading) GlyphIcon(glyph, OnScene, g, 22.dp)
+        // names may take two lines instead of being cut to "Yishun New ..."
+        Text(text, style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 4.dp))
+        if (!leading) GlyphIcon(glyph, OnScene, g, 22.dp)
     }
 }
 
@@ -314,14 +384,13 @@ private fun Chip(text: String) {
 }
 
 @Composable
-private fun Rail(onAdd: () -> Unit, onShare: () -> Unit, settled: Boolean, modifier: Modifier) {
+private fun Rail(onAdd: () -> Unit, settled: Boolean, modifier: Modifier) {
     Column(
         modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(end = 14.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RailButton(Glyph.Places, stringResource(R.string.action_add), onAdd, Modifier.reveal(settled, 120))
-        RailButton(Glyph.Share, stringResource(R.string.action_share), onShare, Modifier.reveal(settled, 180))
     }
 }
 
