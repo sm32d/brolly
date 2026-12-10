@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        app.brolly.data.UserSettings.init(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             app.brolly.ui.scene.DebugSky.sky = intent.getStringExtra("sky")?.let { s -> app.brolly.data.Sky.entries.firstOrNull { it.name == s } }
             app.brolly.ui.scene.DebugSky.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else null
@@ -45,6 +46,8 @@ class MainActivity : ComponentActivity() {
                 val searchFailed by vm.searchFailed.collectAsStateWithLifecycle()
                 var currentId by remember { mutableStateOf<String?>(null) }
                 var focusId by remember { mutableStateOf<String?>(null) }
+                var showSettings by remember { mutableStateOf(false) }
+                val shownId = currentId ?: places.firstOrNull()?.id
 
                 HomeFeed(
                     places = places,
@@ -76,11 +79,21 @@ class MainActivity : ComponentActivity() {
                             onDismiss = {},
                             embedded = true,
                             active = active,
+                            onOpenSettings = { showSettings = true },
                         )
                     },
                     focusPlaceId = focusId,
                     onFocused = { focusId = null },
                 )
+
+                if (showSettings) {
+                    app.brolly.ui.SettingsScreen(
+                        backdrop = states[shownId]?.weather,
+                        backdropSkyline = places.firstOrNull { it.id == shownId }
+                            ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
+                        onDismiss = { showSettings = false },
+                    )
+                }
             }
         }
     }

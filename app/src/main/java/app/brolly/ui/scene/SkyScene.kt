@@ -60,9 +60,11 @@ fun palette(sky: Sky, day: Boolean): SkyPalette {
 @Composable
 fun rememberReducedMotion(): Boolean {
     val ctx = LocalContext.current
-    return remember {
+    val system = remember {
         runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
     }
+    // "Calm" in Settings holds the sky still whatever the system says; it is Compose state, so the sky settles at once.
+    return system || app.brolly.data.UserSettings.prefs.motion == app.brolly.data.MotionMode.Calm
 }
 
 /**

@@ -180,7 +180,7 @@ fun HomeFeed(
             ) {
                 Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF05060F).copy(alpha = 0.9f)) {
                     Text(
-                        "${cur.name} · ${curTemp.roundToInt()}°",
+                        "${cur.name} · ${Fmt.tempInt(curTemp)}",
                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 240.dp),
                         style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -292,7 +292,8 @@ private fun Info(
     // nothing floats at the right edge any more, so text may use the full width
     val clearRail = Modifier
     val temp by animateFloatAsState(w.tempC.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "temp")
-    val tempDesc = stringResource(R.string.temp_desc, temp.roundToInt())
+    val tempShown = Fmt.temp(temp.toDouble()).roundToInt()
+    val tempDesc = stringResource(if (app.brolly.data.UserSettings.prefs.temp == app.brolly.data.TempUnit.F) R.string.temp_desc_f else R.string.temp_desc, tempShown)
     val air = w.air
     val ageMin = ((now - w.tempObservedAtMs) / 60_000L).toInt().coerceAtLeast(0)
     val fresh = if (w.tempModelled) Freshness.Model else if (ageMin > 10) Freshness.Stale else Freshness.Live
@@ -309,7 +310,7 @@ private fun Info(
         }
         Row(Modifier.reveal(settled, 70), verticalAlignment = Alignment.Top) {
             Text(
-                "${temp.roundToInt()}",
+                "$tempShown",
                 // large system font scales must not push the hints off-screen: cap the hero numeral at 1.3x
                 style = MaterialTheme.typography.displayLarge.let { s ->
                     val fs = LocalDensity.current.fontScale
@@ -330,7 +331,7 @@ private fun Info(
         androidx.compose.foundation.layout.FlowRow(clearRail.reveal(settled, 210), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) Chip(stringResource(R.string.chip_air, air.scale, air.value))
             w.uv?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) }
-            if (w.rainMmH >= 0.1) Chip(stringResource(R.string.chip_rain, "%.1f".format(w.rainMmH)))
+            if (w.rainMmH >= 0.1) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH)))
         }
         Spacer(Modifier.height(4.dp))
         // The source line is the way into the readings: tap it and the legend for its bar is right there.
@@ -489,7 +490,7 @@ private fun Modifier.reveal(visible: Boolean, delayMs: Int): Modifier {
 }
 
 private fun shareWeather(ctx: Context, place: Place, w: PlaceWeather) {
-    val text = ctx.getString(R.string.share_text, place.name, w.tempC.roundToInt(), headline(ctx, w))
+    val text = ctx.getString(R.string.share_text, place.name, Fmt.temp(w.tempC).roundToInt(), headline(ctx, w))
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
     ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.share_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

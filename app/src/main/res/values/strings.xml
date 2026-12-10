@@ -33,7 +33,7 @@
     <!-- chips -->
     <string name="chip_air">%1$s %2$d</string>
     <string name="chip_uv">UV %1$s</string>
-    <string name="chip_rain">Rain %1$s mm/h</string>
+    <string name="chip_rain">Rain %1$s</string>
     <string name="chip_wind">Wind %1$d km/h</string>
     <string name="chip_humidity">Humidity %1$d%%</string>
 
@@ -109,9 +109,37 @@
     <string name="add_hint">Search to add a place</string>
     <string name="add_empty">No matches yet. Try another spelling.</string>
     <string name="temp_desc">%1$d degrees Celsius</string>
+    <string name="temp_desc_f">%1$d degrees Fahrenheit</string>
     <string name="action_close">Close</string>
     <string name="add_offline">Search needs a connection. Check it and try again.</string>
     <string name="add_last">Keep at least one place</string>
     <string name="add_none">Type at least two letters.</string>
     <string name="remove_place">Remove %1$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_row">Settings</string>
+    <string name="settings_units">Units</string>
+    <string name="settings_temperature">Temperature</string>
+    <string name="settings_rain">Rain</string>
+    <string name="settings_wind">Wind</string>
+    <string name="settings_sample_temp_f">26° Celsius is 79° Fahrenheit</string>
+    <string name="settings_sample_rain_in">5 mm/h is 0.20 in/h</string>
+    <string name="settings_sample_wind_mph">18 km/h is 11 mph</string>
+    <string name="settings_sample_wind_ms">18 km/h is 5 m/s</string>
+    <string name="settings_motion">Motion</string>
+    <string name="settings_motion_system">Follow system</string>
+    <string name="settings_motion_calm">Calm</string>
+    <string name="settings_motion_note">Calm holds the sky still: no drifting clouds, rain, stars or blinking lights. The scene stays drawn.</string>
+    <string name="settings_about">About and data sources</string>
+    <string name="about_openmeteo_name">Open-Meteo</string>
+    <string name="about_openmeteo_body">Forecasts and the weather model for every place. Licensed CC BY 4.0.</string>
+    <string name="about_openmeteo_link">open-meteo.com</string>
+    <string name="about_nea_name">data.gov.sg</string>
+    <string name="about_nea_body">Live Singapore station readings from the National Environment Agency, under the Singapore Open Data Licence.</string>
+    <string name="about_nea_link">data.gov.sg</string>
+    <string name="about_vs_title">Station or forecast model</string>
+    <string name="about_vs_body">A solid bar beside a reading means a weather station measured it. A dashed bar means a forecast model computed it, which is what you see where no station reports. A short bar means the reading is getting old.</string>
+    <string name="about_licence_title">Brolly</string>
+    <string name="about_licence_body">Free software under the GNU General Public License v3. Version %1$s.</string>
 </resources>

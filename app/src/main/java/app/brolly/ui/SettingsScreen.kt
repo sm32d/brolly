@@ -1,0 +1,242 @@
+package app.brolly.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.brolly.R
+import app.brolly.data.MotionMode
+import app.brolly.data.PlaceWeather
+import app.brolly.data.RainUnit
+import app.brolly.data.TempUnit
+import app.brolly.data.UserSettings
+import app.brolly.data.WindUnit
+import app.brolly.ui.scene.Skyline
+import app.brolly.ui.scene.Skylines
+import app.brolly.ui.scene.SkyScene
+import app.brolly.ui.scene.hazeFromAir
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Settings: a quiet page over the current place's dimmed sky (the same layering as the readings and Places),
+ * three sections with hairlines and no cards. Every exit plays the entrance backwards.
+ */
+@Composable
+fun SettingsScreen(
+    backdrop: PlaceWeather?,
+    backdropSkyline: Skyline = Skylines.Generic,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val enter = remember { MutableTransitionState(false).apply { targetState = true } }
+    val closeLabel = stringResource(R.string.action_close)
+    fun leave() { scope.launch { enter.targetState = false; delay(240); onDismiss() } }
+    androidx.activity.compose.BackHandler(enabled = enter.targetState) { leave() }
+
+    val prefs = UserSettings.prefs
+    val ctx = LocalContext.current
+    val uri = LocalUriHandler.current
+    val version = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
+
+    AnimatedVisibility(
+        enter,
+        enter = fadeIn(tween(220)) + slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 6 },
+        exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 6 },
+    ) {
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            if (backdrop != null) {
+                SkyScene(
+                    sky = backdrop.sky, isDay = backdrop.isDay, rainMmH = backdrop.rainMmH,
+                    windKmh = backdrop.windKmh ?: 8.0, hazeLevel = hazeFromAir(backdrop.air?.value),
+                    shift = 0f, active = true, modifier = Modifier.fillMaxSize(), skyline = backdropSkyline,
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.78f), Color(0xFF05060F).copy(alpha = 0.92f)))))
+            Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.settings_title), Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium, color = OnScene,
+                    )
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable { leave() }.semantics { contentDescription = closeLabel },
+                        contentAlignment = Alignment.Center,
+                    ) { GlyphIcon(Glyph.Close, OnScene, size = 24.dp) }
+                }
+                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                    item { Section(stringResource(R.string.settings_units)) }
+                    item {
+                        Setting(
+                            stringResource(R.string.settings_temperature),
+                            listOf(TempUnit.C to "°C", TempUnit.F to "°F"), prefs.temp,
+                            sample = if (prefs.temp == TempUnit.F) stringResource(R.string.settings_sample_temp_f) else null,
+                        ) { v -> UserSettings.update { it.copy(temp = v) } }
+                    }
+                    item {
+                        Setting(
+                            stringResource(R.string.settings_rain),
+                            listOf(RainUnit.MmH to "mm/h", RainUnit.InH to "in/h"), prefs.rain,
+                            sample = if (prefs.rain == RainUnit.InH) stringResource(R.string.settings_sample_rain_in) else null,
+                        ) { v -> UserSettings.update { it.copy(rain = v) } }
+                    }
+                    item {
+                        Setting(
+                            stringResource(R.string.settings_wind),
+                            listOf(WindUnit.Kmh to "km/h", WindUnit.Mph to "mph", WindUnit.Ms to "m/s"), prefs.wind,
+                            sample = when (prefs.wind) {
+                                WindUnit.Mph -> stringResource(R.string.settings_sample_wind_mph)
+                                WindUnit.Ms -> stringResource(R.string.settings_sample_wind_ms)
+                                else -> null
+                            },
+                        ) { v -> UserSettings.update { it.copy(wind = v) } }
+                    }
+
+                    item { Section(stringResource(R.string.settings_motion)) }
+                    item {
+                        Setting(
+                            null,
+                            listOf(MotionMode.System to stringResource(R.string.settings_motion_system), MotionMode.Calm to stringResource(R.string.settings_motion_calm)),
+                            prefs.motion,
+                            sample = stringResource(R.string.settings_motion_note),
+                        ) { v -> UserSettings.update { it.copy(motion = v) } }
+                    }
+
+                    item { Section(stringResource(R.string.settings_about)) }
+                    item {
+                        Source(
+                            stringResource(R.string.about_openmeteo_name), stringResource(R.string.about_openmeteo_body),
+                            stringResource(R.string.about_openmeteo_link),
+                        ) { uri.openUri("https://open-meteo.com") }
+                    }
+                    item {
+                        Source(
+                            stringResource(R.string.about_nea_name), stringResource(R.string.about_nea_body),
+                            stringResource(R.string.about_nea_link),
+                        ) { uri.openUri("https://data.gov.sg") }
+                    }
+                    item { Note(stringResource(R.string.about_vs_title), stringResource(R.string.about_vs_body)) }
+                    item { Note(stringResource(R.string.about_licence_title), stringResource(R.string.about_licence_body, version)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) {
+    Text(
+        title,
+        Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 6.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium, color = OnSceneSoft,
+    )
+}
+
+/** One setting: an optional label, then single-select pills. The sample line shows what the choice looks like. */
+@Composable
+private fun <T> Setting(label: String?, options: List<Pair<T, String>>, selected: T, sample: String? = null, onSelect: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (label != null) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
+                else Spacer(Modifier.weight(1f))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = if (label != null) 8.dp else 0.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                options.forEach { (value, text) ->
+                    val on = value == selected
+                    Box(
+                        Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(24.dp))
+                            .background(if (on) Coral.copy(alpha = 0.16f) else Color.Transparent)
+                            .border(BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Coral else Hair), RoundedCornerShape(24.dp))
+                            .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(value) })
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Coral else OnScene)
+                    }
+                }
+            }
+            if (sample != null) Text(sample, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
+        }
+    }
+}
+
+@Composable
+private fun Source(name: String, body: String, link: String, onOpen: () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(onClickLabel = link, onClick = onOpen)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+        ) {
+            Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+            Text(link, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = RainBlue)
+        }
+    }
+}
+
+@Composable
+private fun Note(title: String, body: String) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+        }
+    }
+}

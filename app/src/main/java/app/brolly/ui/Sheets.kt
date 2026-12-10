@@ -74,10 +74,10 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-private val Soft = Color(0xFFC3CBE0)
+internal val Soft = Color(0xFFC3CBE0)
 private val Faint = Color(0xFF8F9ABF)
-private val Hair = Color.White.copy(alpha = 0.14f)
-private val RainBlue = Color(0xFF9CC7FF)
+internal val Hair = Color.White.copy(alpha = 0.14f)
+internal val RainBlue = Color(0xFF9CC7FF)
 
 /** A clock that ticks every 30 s, so "8 min ago" stays true while a screen stays open. */
 @Composable
@@ -202,8 +202,6 @@ private fun LegendItem(f: Freshness, label: String) {
     }
 }
 
-private fun mmText(v: Double) = if (v < 0.05) "0" else if (v >= 10) "%.0f".format(v) else "%.1f".format(v)
-
 private fun distText(km: Double) = when {
     km < 1 -> "${(km * 1000 / 50).roundToInt() * 50} m"
     km < 10 -> "%.1f km".format(km)
@@ -211,10 +209,11 @@ private fun distText(km: Double) = when {
 }
 
 private fun readingValue(ctx: android.content.Context, r: Reading): String = when (r.kind) {
-    "temp" -> "%.1f°".format(r.value)
+    "temp" -> Fmt.tempOne(r.value)
     "uv" -> "%.1f · %s".format(r.value, uvLabel(ctx, uvBand(r.value)))
     "air" -> "${r.value.roundToInt()} · ${airLabel(ctx, AirQuality(r.value.roundToInt(), r.unit, r.source, r.observedAtMs).band())}"
-    "rain" -> "${mmText(r.value)} mm/h"
+    "rain" -> Fmt.rain(r.value)
+    "wind" -> Fmt.wind(r.value)
     else -> "${r.value.roundToInt()} ${r.unit}"
 }
 
@@ -366,12 +365,12 @@ private fun HourStrip(weather: PlaceWeather) {
                         color = if (isNow) OnScene else Soft,
                     )
                     SkyGlyph(h.sky, h.isDay, Modifier.padding(vertical = 6.dp), 34.dp)
-                    Text("${h.tempC.roundToInt()}°", style = MaterialTheme.typography.titleMedium, color = OnScene)
+                    Text(Fmt.tempInt(h.tempC), style = MaterialTheme.typography.titleMedium, color = OnScene)
                     Box(Modifier.padding(top = 10.dp).height(56.dp), contentAlignment = Alignment.BottomCenter) {
                         val bar = if (rainy) (6f + 50f * (h.rainMm.toFloat() / 4f).coerceAtMost(1f)).dp else 2.dp
                         Box(Modifier.width(8.dp).height(bar).clip(RoundedCornerShape(4.dp)).background(if (rainy) RainBlue else Hair))
                     }
-                    Text(if (rainy) "${mmText(h.rainMm)} mm/h" else " ", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = RainBlue)
+                    Text(if (rainy) Fmt.rain(h.rainMm) else " ", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = RainBlue)
                 }
                 if (isNow) Box(Modifier.padding(horizontal = 4.dp, vertical = 10.dp).width(1.dp).height(140.dp).background(Hair))
             }
@@ -404,6 +403,7 @@ fun PlacesScreen(
     /** Living as the leftmost page of the feed: no entrance, no Done or X, and the sky behind only moves while it is on screen. */
     embedded: Boolean = false,
     active: Boolean = true,
+    onOpenSettings: () -> Unit = {},
 ) {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -538,6 +538,17 @@ fun PlacesScreen(
                         }
                     }
                 }
+                // Settings are rare, so one quiet row, pinned: a long list of places never buries it.
+                if (embedded && query.isBlank()) {
+                    HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpenSettings).padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(stringResource(R.string.settings_row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnSceneSoft)
+                        GlyphIcon(Glyph.ChevronRight, Soft, size = 20.dp)
+                    }
+                }
             }
             // Done sits at the bottom, in thumb reach; the X at the top stays for habit.
             if (!embedded) Box(
@@ -549,7 +560,7 @@ fun PlacesScreen(
             // Undo for a removal: five seconds, above Done.
             androidx.compose.animation.AnimatedVisibility(
                 removed != null,
-                Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (embedded) 24.dp else 84.dp),
+                Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (embedded) 80.dp else 84.dp),
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                 exit = androidx.compose.animation.fadeOut(),
             ) {
@@ -670,7 +681,7 @@ private fun SavedRow(
                 }
                 if (w != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     SkyGlyph(w.sky, w.isDay, Modifier, 28.dp)
-                    Text("${w.tempC.roundToInt()}°", style = MaterialTheme.typography.labelLarge, color = OnScene)
+                    Text(Fmt.tempInt(w.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
                 }
             }
         }
