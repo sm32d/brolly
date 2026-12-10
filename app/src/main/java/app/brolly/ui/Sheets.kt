@@ -506,6 +506,8 @@ fun PlacesScreen(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
     val focus = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val closeLabel = stringResource(R.string.action_close)
 
@@ -638,7 +640,7 @@ fun PlacesScreen(
                         }
                         else -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                             items(results, key = { it.id }) { p ->
-                                ResultRow(p, saved = existing.any { it.id == p.id }) { leave { onPick(p) } }
+                                ResultRow(p, saved = existing.any { it.id == p.id }) { focusManager.clearFocus(); keyboard?.hide(); leave { onPick(p) } }
                             }
                         }
                     }

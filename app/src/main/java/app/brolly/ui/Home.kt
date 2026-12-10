@@ -103,6 +103,8 @@ fun HomeFeed(
     states: Map<String, WeatherState>,
     onPageSettled: (Place) -> Unit,
     onRetry: (Place) -> Unit,
+    /** The Try again button on a page that has nothing to show: the person asked, so it is never swallowed by the refresh limit. */
+    onTryAgain: (Place) -> Unit = onRetry,
     onPinStation: (Place, String, String) -> Unit = { _, _, _ -> },
     /** The leftmost page, like Discover beside a home screen. Receives whether it is the page on screen. */
     placesPage: @Composable (active: Boolean) -> Unit,
@@ -159,6 +161,7 @@ fun HomeFeed(
                 onDepth = { if (page == pager.settledPage) readingsDepth = it },
                 onPrev = { scope.launch { pager.animateScrollToPage(page - 1) } },
                 onRetry = { onRetry(place) },
+                onTryAgain = { onTryAgain(place) },
                 onShare = { state.weather?.let { shareWeather(ctx, place, it) } },
                 onPin = { kind, station -> onPinStation(place, kind, station) },
                 onNext = { if (page < places.size) scope.launch { pager.animateScrollToPage(page + 1) } },
@@ -202,6 +205,7 @@ private fun PlacePage(
     onDepth: (Float) -> Unit,
     onPrev: () -> Unit,
     onRetry: () -> Unit,
+    onTryAgain: () -> Unit,
     onShare: () -> Unit,
     onPin: (String, String) -> Unit,
     onNext: () -> Unit,
@@ -265,7 +269,7 @@ private fun PlacePage(
                         },
                 ) {
                     if (w == null) {
-                        Empty(state, onRetry)
+                        Empty(state, onTryAgain)
                     } else {
                         Info(
                             place, w, settled, nextName, onNext, prevName, onPrev,
@@ -484,21 +488,50 @@ private fun TopStatus(state: WeatherState, w: PlaceWeather?, modifier: Modifier)
     }
 }
 
+/**
+ * A place with nothing to show yet: reading the sky, or unable to. Set bottom-left on a dark ground like the hero,
+ * never over the bare skyline. Try again answers at once: the button turns into a spinner for at least a beat, and a
+ * second failure says so instead of looking like nothing happened.
+ */
 @Composable
-private fun BoxScope.Empty(state: WeatherState, onRetry: () -> Unit) {
+private fun BoxScope.Empty(state: WeatherState, onTryAgain: () -> Unit) {
+    var tried by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val coralInk = Color(0xFF2B0A02)
+    val failure = (state.failed && !state.loading) || (tried && state.loading)
     Column(
-        Modifier.align(Alignment.Center).padding(horizontal = 36.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .drawBehind {
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.4f to Color(0xFF05060F).copy(alpha = 0.6f), 1f to Color(0xFF05060F).copy(alpha = 0.9f)))
+            }
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 24.dp, end = 24.dp, top = 120.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.failed && !state.loading) {
-            Text(stringResource(R.string.error_title), style = MaterialTheme.typography.titleLarge, color = OnScene)
-            Text(stringResource(R.string.error_body), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
-            Button(onRetry, colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Color(0xFF2B0A02)), modifier = Modifier.height(52.dp)) {
-                Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelLarge)
+        if (failure) {
+            Text(stringResource(R.string.error_title), style = MaterialTheme.typography.headlineMedium, color = OnScene)
+            Text(
+                stringResource(if (tried && !state.loading) R.string.error_still else R.string.error_body),
+                style = MaterialTheme.typography.bodyLarge, color = OnSceneSoft,
+            )
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick = { tried = true; onTryAgain() },
+                enabled = !state.loading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Coral, contentColor = coralInk,
+                    // busy, not disabled: it stays coral so the tap visibly took
+                    disabledContainerColor = Coral, disabledContentColor = coralInk,
+                ),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            ) {
+                if (state.loading) {
+                    LoadingIndicator(Modifier.size(28.dp), color = coralInk)
+                    Spacer(Modifier.size(10.dp))
+                }
+                Text(stringResource(if (state.loading) R.string.action_trying else R.string.action_retry), style = MaterialTheme.typography.titleMedium)
             }
         } else {
-            LoadingIndicator(Modifier.size(72.dp), color = Color.White)
+            LoadingIndicator(Modifier.size(56.dp), color = Color.White)
             Text(stringResource(R.string.loading_sky), style = MaterialTheme.typography.titleMedium, color = OnScene)
         }
     }

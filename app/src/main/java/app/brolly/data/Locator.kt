@@ -85,14 +85,17 @@ object Locator {
         val a = runCatching {
             if (Geocoder.isPresent()) Geocoder(ctx, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull() else null
         }.getOrNull()
-        val name = a?.subLocality ?: a?.locality ?: a?.subAdminArea
+        // A city-state geocodes to just its own name ("Singapore"): that is not where you are, so look for the district.
+        var name = (a?.subLocality ?: a?.locality ?: a?.subAdminArea)?.takeIf { it != a?.countryName }
+        if (name == null && Singapore.covers(lat, lon)) name = Singapore.areaName(lat, lon)
+        val country = a?.countryName ?: if (name != null && Singapore.covers(lat, lon)) "Singapore" else ""
         Place(
             id = HERE_ID,
             name = name ?: fallback,
-            region = (a?.locality?.takeIf { it != name } ?: a?.adminArea?.takeIf { it != name && it != a.countryName }).orEmpty(),
-            // "Singapore / Singapore" says nothing twice: the country is left out when it is the name
-            country = a?.countryName?.takeIf { it != name }.orEmpty(),
-            countryCode = a?.countryCode.orEmpty(),
+            // never "Singapore, Singapore": a line that repeats the name or the country is dropped
+            region = listOfNotNull(a?.locality, a?.adminArea).firstOrNull { it != name && it != country }.orEmpty(),
+            country = country,
+            countryCode = a?.countryCode ?: if (name != null && Singapore.covers(lat, lon)) "SG" else "",
             lat = lat,
             lon = lon,
         )

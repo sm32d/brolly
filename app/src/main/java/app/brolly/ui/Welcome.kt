@@ -81,6 +81,8 @@ fun WelcomeScreen(
     onPick: (Place) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val searchActive = query.trim().length >= 2
     LaunchedEffect(query) {
         if (query.trim().length >= 2) {
@@ -137,7 +139,10 @@ fun WelcomeScreen(
                     )
                     else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
                         // reverseLayout starts at the bottom, so the best match sits next to the field
-                        items(results, key = { it.id }) { p -> ResultRow(p, saved = false) { onPick(p) } }
+                        items(results, key = { it.id }) { p ->
+                            // the field leaves the screen with the welcome page; the keyboard must not outlive it
+                            ResultRow(p, saved = false) { focus.clearFocus(); keyboard?.hide(); onPick(p) }
+                        }
                     }
                 }
             }
@@ -160,7 +165,7 @@ fun WelcomeScreen(
                         // The one pressable colour on the screen: it is the one thing to do.
                         Row(
                             Modifier.reveal(shown, 140).fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(28.dp)).background(Coral)
-                                .clickable(enabled = !busy, onClick = onUseHere)
+                                .clickable(enabled = !busy) { focus.clearFocus(); keyboard?.hide(); onUseHere() }
                                 .semantics(mergeDescendants = true) { contentDescription = title }
                                 .padding(horizontal = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,

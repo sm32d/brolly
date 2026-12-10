@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
                     states = states,
                     onPageSettled = { currentId = it.id; vm.refresh(it.id) },
                     onRetry = { vm.refresh(it.id, force = true) },
+                    onTryAgain = { vm.retry(it.id) },
                     onPinStation = { place, kind, station -> vm.pinStation(place.id, kind, station) },
                     placesPage = { active ->
                         PlacesScreen(

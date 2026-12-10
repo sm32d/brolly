@@ -50,6 +50,23 @@ object Singapore {
         throw failure ?: IllegalStateException("no data for $path")
     }
 
+    /**
+     * "Yishun" for a point in Yishun: the nearest NEA forecast area, for naming a spot the phone's geocoder can only
+     * call "Singapore". Uses the shared 2-hour snapshot, so it is usually no extra request. Null when offline or
+     * when no area is within 3 km.
+     */
+    suspend fun areaName(lat: Double, lon: Double): String? = runCatching {
+        val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
+        root["area_metadata"]!!.jsonArray.map { it.jsonObject }
+            .map { o ->
+                val l = o["label_location"]!!.jsonObject
+                Triple(o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
+            }
+            .minByOrNull { dist(lat, lon, it.second, it.third) }
+            ?.takeIf { dist(lat, lon, it.second, it.third) <= 3.0 }?.first
+    }.getOrNull()
+
+    fun covers(lat: Double, lon: Double): Boolean = lat in 1.15..1.50 && lon in 103.55..104.10
     fun covers(p: Place): Boolean = p.lat in 1.15..1.50 && p.lon in 103.55..104.10
 
     class Result(

@@ -120,7 +120,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 lastFixAt = System.currentTimeMillis()
                 val apart = FloatArray(1)
                 if (old != null) android.location.Location.distanceBetween(old.lat, old.lon, fix.latitude, fix.longitude, apart)
-                val moved = old == null || apart[0] > 1_000f
+                // a spot that only got the plain label (offline, or a bare "Singapore") is named again on the next fix
+                val unnamed = old != null && old.country.isBlank()
+                val moved = old == null || apart[0] > 1_000f || unnamed
                 if (moved) {
                     val place = Locator.name(ctx, fix.latitude, fix.longitude, ctx.getString(R.string.here_name))
                     // the repository may have been switched off while the fix was coming
@@ -143,6 +145,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun put(id: String, change: (WeatherState) -> WeatherState) =
         _states.update { it + (id to change(it[id] ?: WeatherState())) }
 
+    /** The Try again button: a person asked, so the 20 s limit does not apply. One already running is left to finish. */
+    fun retry(placeId: String) {
+        if (_states.value[placeId]?.loading == true) return
+        lastTry.remove(placeId)
+        refresh(placeId, force = true)
+    }
+
     fun refresh(placeId: String, force: Boolean = false) {
         val place = _places.value.firstOrNull { it.id == placeId } ?: return
         val now = System.currentTimeMillis()
@@ -153,7 +162,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         put(placeId) { it.copy(loading = true, failed = false) }
         viewModelScope.launch {
             gate.withLock {
+                val began = System.currentTimeMillis()
                 val result = runCatching { repo.refresh(place) }
+                // An offline failure comes back in a blink; hold the spinner long enough to be seen as an answer.
+                if (result.isFailure) delay((700L - (System.currentTimeMillis() - began)).coerceAtLeast(0L))
                 put(placeId) { s ->
                     result.getOrNull()?.let { WeatherState(weather = it) } ?: s.copy(loading = false, failed = true)
                 }
