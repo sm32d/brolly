@@ -17,16 +17,35 @@ class Repository(context: Context) {
 
     // ---- places -----------------------------------------------------------
 
+    /** Empty on a first launch: the app never picks a place for anyone. The welcome screen asks. */
     suspend fun loadPlaces(): List<Place> = withContext(Dispatchers.IO) {
         val f = File(dir, "places.json")
-        runCatching { json.decodeFromString(ListSerializer(Place.serializer()), f.readText()) }
-            .getOrNull()?.takeIf { it.isNotEmpty() } ?: SEED.also { savePlacesBlocking(it) }
+        runCatching { json.decodeFromString(ListSerializer(Place.serializer()), f.readText()) }.getOrNull().orEmpty()
     }
 
     suspend fun savePlaces(places: List<Place>) = withContext(Dispatchers.IO) { savePlacesBlocking(places) }
 
     private fun savePlacesBlocking(places: List<Place>) {
-        File(dir, "places.json").writeText(json.encodeToString(ListSerializer(Place.serializer()), places))
+        File(dir, "places.json").writeText(json.encodeToString(ListSerializer(Place.serializer()), places.filter { it.id != Locator.HERE_ID }))
+    }
+
+    // ---- current location -------------------------------------------------
+    // "Here" is not a saved place: it is never written to places.json, and it follows the phone.
+    // Only the on/off choice and the last fix are kept, so the page can show at once on the next launch.
+
+    private val herePrefs = context.applicationContext.getSharedPreferences("here", Context.MODE_PRIVATE)
+
+    var hereEnabled: Boolean
+        get() = herePrefs.getBoolean("on", false)
+        set(v) { herePrefs.edit().putBoolean("on", v).apply() }
+
+    suspend fun loadHere(): Place? = withContext(Dispatchers.IO) {
+        runCatching { json.decodeFromString(Place.serializer(), File(dir, "here.json").readText()) }.getOrNull()
+    }
+
+    suspend fun saveHere(p: Place?) = withContext(Dispatchers.IO) {
+        val f = File(dir, "here.json")
+        if (p == null) { f.delete(); cacheFile(Locator.HERE_ID).delete() } else f.writeText(json.encodeToString(Place.serializer(), p))
     }
 
     // ---- weather cache ----------------------------------------------------
@@ -118,15 +137,6 @@ class Repository(context: Context) {
         )
         withContext(Dispatchers.IO) { cacheFile(p.id).writeText(json.encodeToString(PlaceWeather.serializer(), w)) }
         return w
-    }
-
-    companion object {
-        /** Starter places so the first launch shows something real. Users replace them. */
-        val SEED = listOf(
-            Place("seed-bishan", "Bishan", "Central Region", "Singapore", "SG", 1.3508, 103.8485),
-            Place("seed-orchard", "Orchard", "Central Region", "Singapore", "SG", 1.3048, 103.8318),
-            Place("seed-jurong", "Jurong East", "West Region", "Singapore", "SG", 1.3329, 103.7436),
-        )
     }
 }
 

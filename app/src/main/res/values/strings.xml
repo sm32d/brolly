@@ -114,6 +114,18 @@
     <string name="add_offline">Search needs a connection. Check it and try again.</string>
     <string name="add_last">Keep at least one place</string>
     <string name="add_none">Type at least two letters.</string>
+    <string name="welcome_title">Where are you?</string>
+    <string name="welcome_body">Weather for where you are right now, or any place you pick.</string>
+    <string name="welcome_privacy">Used only while Brolly is open. Turn it off any time.</string>
+    <string name="welcome_search_hint">Or search for a place</string>
+    <string name="here_name">Current location</string>
+    <string name="here_label">Current location</string>
+    <string name="here_use">Use my location</string>
+    <string name="here_use_sub">Weather where you are, first in your list</string>
+    <string name="here_locating">Finding you…</string>
+    <string name="here_denied">Location is not allowed for Brolly. Tap to allow it.</string>
+    <string name="here_unavailable">Could not find you. Check location is on, then tap to retry.</string>
+    <string name="here_icon_desc">Your current location</string>
     <string name="remove_place">Remove %1$s</string>
 
     <!-- Settings -->

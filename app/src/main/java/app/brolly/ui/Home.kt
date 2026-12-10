@@ -322,8 +322,15 @@ private fun Info(
             .padding(start = 24.dp, bottom = 12.dp),
     ) {
         Column(clearRail.reveal(settled, 0)) {
-            Text(place.name, style = MaterialTheme.typography.headlineMedium, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (place.id == app.brolly.data.Locator.HERE_ID) {
+                    val hereDesc = stringResource(R.string.here_icon_desc)
+                    GlyphIcon(Glyph.Pin, OnScene, Modifier.padding(end = 6.dp).semantics { contentDescription = hereDesc }, 24.dp)
+                }
+                Text(place.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineMedium, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val sub = listOf(place.region, place.country).filter { it.isNotBlank() }.joinToString(", ")
+                .ifEmpty { if (place.id == app.brolly.data.Locator.HERE_ID) stringResource(R.string.here_label) else "" }
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(Modifier.reveal(settled, 70), verticalAlignment = Alignment.Top) {
@@ -499,7 +506,7 @@ private fun BoxScope.Empty(state: WeatherState, onRetry: () -> Unit) {
 
 /** One authored entrance: fade and rise, staggered, from an already-visible final state. */
 @Composable
-private fun Modifier.reveal(visible: Boolean, delayMs: Int): Modifier {
+internal fun Modifier.reveal(visible: Boolean, delayMs: Int): Modifier {
     val p by animateFloatAsState(if (visible) 1f else 0f, tween(520, delayMillis = if (visible) delayMs else 0, easing = FastOutSlowInEasing), label = "reveal")
     return this.graphicsLayer {
         alpha = 0.25f + 0.75f * p

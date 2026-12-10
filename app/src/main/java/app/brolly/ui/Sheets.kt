@@ -496,6 +496,8 @@ fun PlacesScreen(
     onOpenSettings: () -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    here: app.brolly.data.HereStatus = app.brolly.data.HereStatus.Off,
+    onUseHere: () -> Unit = {},
 ) {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -598,6 +600,8 @@ fun PlacesScreen(
                     when {
                         searching -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).size(56.dp), color = Color.White)
                         query.trim().length < 2 -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
+                            // Until it is on, "My location" is an offer; once on, it is simply the first of your places.
+                            if (here != app.brolly.data.HereStatus.On) item(key = "use-here") { UseHereRow(here, onUseHere) }
                             item {
                                 Text(stringResource(R.string.add_yours), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = OnSceneSoft)
                                 if (existing.size > 1) Text(stringResource(R.string.places_hint), Modifier.padding(start = 24.dp, bottom = 10.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
@@ -612,7 +616,9 @@ fun PlacesScreen(
                                     onDragEnd = { draggingId = null; dragOffset = 0f },
                                     onOpen = { leave { onOpen(p) } },
                                     onMove = { by -> onMove(p, by) },
-                                    onRemove = { removed = p to i; onRemove(p) },
+                                    // turning "My location" off is not a removal to undo: the offer row is right there
+                                    onRemove = { if (p.id != app.brolly.data.Locator.HERE_ID) removed = p to i; onRemove(p) },
+                                    firstMovable = if (existing.firstOrNull()?.id == app.brolly.data.Locator.HERE_ID) 1 else 0,
                                     modifier = if (draggingId == p.id) Modifier else Modifier.animateItem(),
                                 )
                             }
@@ -707,8 +713,11 @@ private fun SavedRow(
     onOpen: () -> Unit,
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
+    /** Lowest index a place may move to; "My location" holds slot 0, so it is 1 when it is on. */
+    firstMovable: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val isHere = p.id == app.brolly.data.Locator.HERE_ID
     val openLabel = stringResource(R.string.open_place, p.name)
     val upLabel = stringResource(R.string.move_up, p.name)
     val downLabel = stringResource(R.string.move_down, p.name)
@@ -717,6 +726,7 @@ private fun SavedRow(
     val canRemove = count > 1
     val currentIndex by androidx.compose.runtime.rememberUpdatedState(index)
     val currentCount by androidx.compose.runtime.rememberUpdatedState(count)
+    val currentFirst by androidx.compose.runtime.rememberUpdatedState(firstMovable)
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)
     val rowPx = with(androidx.compose.ui.platform.LocalDensity.current) { RowHeight.toPx() }
     var offset by remember { mutableStateOf(0f) }
@@ -733,8 +743,8 @@ private fun SavedRow(
             .graphicsLayer { translationY = if (dragging) dragOffset else 0f; if (dragging) { scaleX = 1.02f; scaleY = 1.02f } }
             .semantics {
                 customActions = buildList {
-                    if (index > 0) add(CustomAccessibilityAction(upLabel) { onMove(-1); true })
-                    if (index < count - 1) add(CustomAccessibilityAction(downLabel) { onMove(1); true })
+                    if (!isHere && index > firstMovable) add(CustomAccessibilityAction(upLabel) { onMove(-1); true })
+                    if (!isHere && index < count - 1) add(CustomAccessibilityAction(downLabel) { onMove(1); true })
                     if (canRemove) add(CustomAccessibilityAction(removeLabel) { onRemove(); true })
                 }
             },
@@ -759,7 +769,9 @@ private fun SavedRow(
                     .padding(start = 8.dp, end = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (count > 1) Box(
+                if (isHere) Box(Modifier.size(width = 48.dp, height = RowHeight), contentAlignment = Alignment.Center) {
+                    GlyphIcon(Glyph.Pin, Coral, size = 24.dp)
+                } else if (count > 1) Box(
                     Modifier.size(width = 48.dp, height = RowHeight)
                         .semantics { contentDescription = gripLabel }
                         .pointerInput(p.id) {
@@ -772,7 +784,7 @@ private fun SavedRow(
                                 offset += amount
                                 // Crossing half a row swaps with the neighbour; the finger stays on the row.
                                 if (offset > rowPx / 2 && currentIndex < currentCount - 1) { move(1); offset -= rowPx }
-                                else if (offset < -rowPx / 2 && currentIndex > 0) { move(-1); offset += rowPx }
+                                else if (offset < -rowPx / 2 && currentIndex > currentFirst) { move(-1); offset += rowPx }
                                 onDrag(offset)
                             }
                         },
@@ -780,7 +792,7 @@ private fun SavedRow(
                 ) { GlyphIcon(Glyph.Grip, Soft, size = 24.dp) } else Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge, color = OnScene, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    val sub = listOf(p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
+                    val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = Soft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 if (w != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -793,9 +805,39 @@ private fun SavedRow(
 }
 
 private val RowHeight = 84.dp
+
+/** The offer to follow the phone. Asks for permission only when tapped, and says why it may not have worked. */
+@Composable
+private fun UseHereRow(status: app.brolly.data.HereStatus, onClick: () -> Unit) {
+    val busy = status == app.brolly.data.HereStatus.Locating
+    val sub = stringResource(
+        when (status) {
+            app.brolly.data.HereStatus.Locating -> R.string.here_locating
+            app.brolly.data.HereStatus.Denied -> R.string.here_denied
+            app.brolly.data.HereStatus.Unavailable -> R.string.here_unavailable
+            else -> R.string.here_use_sub
+        },
+    )
+    val title = stringResource(R.string.here_use)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = !busy, onClick = onClick)
+                .semantics(mergeDescendants = true) { contentDescription = "$title. $sub" }
+                .padding(start = 8.dp, end = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Pin, Coral, size = 24.dp) }
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = OnScene)
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = Soft)
+            }
+            if (busy) LoadingIndicator(Modifier.size(32.dp), color = Color.White)
+        }
+    }
+}
 /** A search result: tap to add it, or to open it if it's already yours (marked "Added"). */
 @Composable
-private fun ResultRow(p: Place, saved: Boolean, onClick: () -> Unit) {
+internal fun ResultRow(p: Place, saved: Boolean, onClick: () -> Unit) {
     val sub = listOf(p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)

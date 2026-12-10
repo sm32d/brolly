@@ -1,13 +1,23 @@
 package app.brolly
 
+import android.Manifest
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import app.brolly.data.HereStatus
+import app.brolly.data.Locator
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,8 +29,23 @@ import app.brolly.ui.PlacesScreen
 class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
 
+    // Approximate is enough for weather; the system lets the person grant just that.
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) vm.enableHere() else vm.hereDenied()
+    }
+
+    /** Tap on "Use my location": ask, or send the person to settings if Android will no longer show the prompt. */
+    private fun useHere() {
+        if (Locator.hasPermission(this)) { vm.enableHere(); return }
+        val blocked = vm.here.value == HereStatus.Denied && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (blocked) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        else askLocation.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+    }
+
     override fun onResume() {
         super.onResume()
+        // allowed in system settings while we were away
+        if (vm.here.value == HereStatus.Denied && Locator.hasPermission(this)) vm.enableHere()
         vm.refreshAll()
     }
 
@@ -47,7 +72,30 @@ class MainActivity : ComponentActivity() {
                 var currentId by remember { mutableStateOf<String?>(null) }
                 var focusId by remember { mutableStateOf<String?>(null) }
                 var showSettings by remember { mutableStateOf(false) }
+                val here by vm.here.collectAsStateWithLifecycle()
+                // After a tap on "Use my location", land on it once it has arrived; give up if it never will.
+                var awaitingHere by remember { mutableStateOf(false) }
+                LaunchedEffect(here, places) {
+                    if (awaitingHere && places.any { it.id == Locator.HERE_ID }) { focusId = Locator.HERE_ID; awaitingHere = false }
+                    else if (here == HereStatus.Denied || here == HereStatus.Unavailable || here == HereStatus.Off) awaitingHere = false
+                }
                 val shownId = currentId ?: places.firstOrNull()?.id
+                val loaded by vm.loaded.collectAsStateWithLifecycle()
+
+                // No places yet (first launch, or the last one went away): ask, never assume.
+                if (places.isEmpty()) {
+                    if (loaded) app.brolly.ui.WelcomeScreen(
+                        here = here,
+                        onUseHere = { awaitingHere = true; useHere() },
+                        results = results,
+                        searching = searching,
+                        searchFailed = searchFailed,
+                        onSearch = vm::search,
+                        onPick = { p -> vm.add(p); vm.clearSearch() },
+                    ) else androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(app.brolly.ui.Ink),
+                    )
+                }
 
                 HomeFeed(
                     places = places,
@@ -82,6 +130,8 @@ class MainActivity : ComponentActivity() {
                             onOpenSettings = { showSettings = true },
                             refreshing = states.values.any { it.loading },
                             onRefresh = vm::pullAll,
+                            here = here,
+                            onUseHere = { awaitingHere = true; useHere() },
                         )
                     },
                     focusPlaceId = focusId,

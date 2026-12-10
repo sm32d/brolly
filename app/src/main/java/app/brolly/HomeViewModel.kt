@@ -3,6 +3,8 @@ package app.brolly
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.brolly.data.HereStatus
+import app.brolly.data.Locator
 import app.brolly.data.OpenMeteo
 import app.brolly.data.Place
 import app.brolly.data.Repository
@@ -36,19 +38,105 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val lastTry = HashMap<String, Long>()
 
+    private val _here = MutableStateFlow(HereStatus.Off)
+    val here: StateFlow<HereStatus> = _here.asStateFlow()
+    private val _loaded = MutableStateFlow(false)
+    /** Saved places have been read. Until then an empty list means "not yet", not "first launch". */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+    private var ready = false     // places are loaded; before that a location fix would be overwritten
+    private var locating = false
+    private var lastFixAt = 0L
+
     /** Called when the app comes back to the foreground: stale places refresh, fresh ones are left alone. */
-    fun refreshAll() = _places.value.forEach { refresh(it.id) }
+    fun refreshAll() {
+        if (!ready) return
+        locate() // a moved phone changes the first page; refresh below then sees the new coordinates
+        _places.value.forEach { refresh(it.id) }
+    }
 
     /** Pull-to-refresh on the Places page: every place, past the 5-minute freshness rule but never past the 20 s per-place limit. */
-    fun pullAll() = _places.value.forEach { refresh(it.id, force = true) }
+    fun pullAll() {
+        locate(force = true)
+        _places.value.forEach { refresh(it.id, force = true) }
+    }
 
     init {
         viewModelScope.launch {
-            val list = repo.loadPlaces()
+            // If location was revoked in system settings while the app was closed, quietly go back to Off.
+            if (repo.hereEnabled && !Locator.hasPermission(getApplication())) disableHere()
+            val here = if (repo.hereEnabled) repo.loadHere() else null
+            val list = listOfNotNull(here) + repo.loadPlaces()
             _places.value = list
+            _loaded.value = true
+            if (repo.hereEnabled) _here.value = if (here != null) HereStatus.On else HereStatus.Locating
             // Cache first: the app is usable before any request returns.
             list.forEach { p -> repo.cached(p.id)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
             list.forEach { refresh(it.id, force = true) }
+            ready = true
+            locate(force = true)
+        }
+    }
+
+    // ---- current location ---------------------------------------------------
+
+    /** Permission was just granted: switch it on and go find the phone. */
+    fun enableHere() {
+        repo.hereEnabled = true
+        _here.value = if (_places.value.any { it.id == Locator.HERE_ID }) HereStatus.On else HereStatus.Locating
+        locate(force = true)
+    }
+
+    fun hereDenied() { _here.value = HereStatus.Denied }
+
+    fun disableHere() {
+        repo.hereEnabled = false
+        _here.value = HereStatus.Off
+        _places.update { list -> list.filterNot { it.id == Locator.HERE_ID } }
+        _states.update { it - Locator.HERE_ID }
+        lastTry.remove(Locator.HERE_ID)
+        viewModelScope.launch { repo.saveHere(null) }
+    }
+
+    /**
+     * Find the phone. The first page follows it: a fix within a kilometre of the last one keeps the same place
+     * (no new name lookup, no forced refresh); a bigger move renames it and refreshes its weather straight away.
+     */
+    fun locate(force: Boolean = false) {
+        val ctx = getApplication<Application>()
+        if (!ready || !repo.hereEnabled || locating) return
+        if (!Locator.hasPermission(ctx)) { disableHere(); _here.value = HereStatus.Denied; return }
+        if (!force && System.currentTimeMillis() - lastFixAt < 5 * 60_000L) return
+        locating = true
+        viewModelScope.launch {
+            try {
+                val old = _places.value.firstOrNull { it.id == Locator.HERE_ID }
+                if (old == null) _here.value = HereStatus.Locating
+                val fix = Locator.current(ctx)
+                if (fix == null) {
+                    // keep showing the last known spot; only say so when there is nothing to show
+                    if (old == null) _here.value = HereStatus.Unavailable
+                    return@launch
+                }
+                lastFixAt = System.currentTimeMillis()
+                val apart = FloatArray(1)
+                if (old != null) android.location.Location.distanceBetween(old.lat, old.lon, fix.latitude, fix.longitude, apart)
+                val moved = old == null || apart[0] > 1_000f
+                if (moved) {
+                    val place = Locator.name(ctx, fix.latitude, fix.longitude, ctx.getString(R.string.here_name))
+                    // the repository may have been switched off while the fix was coming
+                    if (!repo.hereEnabled) return@launch
+                    _places.update { list ->
+                        if (list.any { it.id == Locator.HERE_ID }) list.map { if (it.id == Locator.HERE_ID) place else it }
+                        else listOf(place) + list
+                    }
+                    repo.saveHere(place)
+                    lastTry.remove(Locator.HERE_ID)
+                    refresh(Locator.HERE_ID, force = true)
+                }
+                _here.value = HereStatus.On
+            } finally {
+                locating = false
+            }
         }
     }
 
@@ -99,6 +187,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun remove(id: String) {
+        if (id == Locator.HERE_ID) { disableHere(); return }
         val next = _places.value.filterNot { it.id == id }
         if (next.isEmpty()) return
         _places.value = next
@@ -128,6 +217,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val from = list.indexOfFirst { it.id == id }
         val to = from + by
         if (from < 0 || to !in list.indices) return
+        // "My location" always leads: it neither moves nor gets moved past
+        if (list[from].id == Locator.HERE_ID || list[to].id == Locator.HERE_ID) return
         list.add(to, list.removeAt(from))
         _places.value = list
         viewModelScope.launch { repo.savePlaces(list) }
