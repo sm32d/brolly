@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             app.brolly.ui.scene.DebugSky.sky = intent.getStringExtra("sky")?.let { s -> app.brolly.data.Sky.entries.firstOrNull { it.name == s } }
             app.brolly.ui.scene.DebugSky.night = if (intent.hasExtra("night")) intent.getBooleanExtra("night", false) else null
             app.brolly.ui.scene.DebugSky.rain = intent.getStringExtra("rain")?.toDoubleOrNull()
+            app.brolly.ui.scene.DebugSky.skyline = intent.getStringExtra("skyline")
         }
         setContent {
             BrollyTheme {
@@ -62,6 +63,8 @@ class MainActivity : ComponentActivity() {
                         existing = places,
                         weatherOf = { states[it.id]?.weather },
                         backdrop = states[currentId ?: places.firstOrNull()?.id]?.weather,
+                        backdropSkyline = places.firstOrNull { it.id == (currentId ?: places.firstOrNull()?.id) }
+                            ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
                         results = results,
                         searching = searching,
                         searchFailed = searchFailed,

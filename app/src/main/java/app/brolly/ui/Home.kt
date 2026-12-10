@@ -211,6 +211,7 @@ private fun PlacePage(
             shift = shift,
             active = visible,
             modifier = Modifier.fillMaxSize(),
+            skyline = app.brolly.ui.scene.Skylines.byId(app.brolly.ui.scene.DebugSky.skyline) ?: app.brolly.ui.scene.Skylines.forPlace(place),
         )
         // the sky quietens as the readings come up, so the panel reads as the next layer
         Box(Modifier.fillMaxSize().drawBehind { drawRect(Color(0xFF05060F).copy(alpha = 0.86f * depth)) })

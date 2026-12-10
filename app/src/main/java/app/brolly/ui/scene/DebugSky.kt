@@ -10,4 +10,6 @@ object DebugSky {
     var sky: Sky? = null
     var night: Boolean? = null
     var rain: Double? = null
+    /** Force a skyline by id (see Skylines.ids), e.g. --es skyline tokyo. */
+    var skyline: String? = null
 }

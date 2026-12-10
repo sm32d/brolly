@@ -390,6 +390,7 @@ fun PlacesScreen(
     existing: List<Place>,
     weatherOf: (Place) -> PlaceWeather?,
     backdrop: PlaceWeather?,
+    backdropSkyline: app.brolly.ui.scene.Skyline = app.brolly.ui.scene.Skylines.Generic,
     results: List<Place>,
     searching: Boolean,
     searchFailed: Boolean,
@@ -443,6 +444,7 @@ fun PlacesScreen(
                     shift = 0f,
                     active = true,
                     modifier = Modifier.fillMaxSize(),
+                    skyline = backdropSkyline,
                 )
             }
             Box(

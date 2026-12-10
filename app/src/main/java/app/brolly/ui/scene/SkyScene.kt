@@ -33,6 +33,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 private val Night = Color(0xFF0B1230)
+private const val HORIZON = 0.60f
 class SkyPalette(val top: Color, val mid: Color, val bottom: Color, val cloud: Color, val cloudShade: Color, val ground: Color, val ground2: Color)
 
 fun palette(sky: Sky, day: Boolean): SkyPalette {
@@ -78,6 +79,7 @@ fun SkyScene(
     shift: Float,
     active: Boolean,
     modifier: Modifier = Modifier,
+    skyline: Skyline = Skylines.Generic,
 ) {
     val target = palette(sky, isDay)
     val spec = tween<Color>(900)
@@ -126,7 +128,11 @@ fun SkyScene(
         if (sky == Sky.Thunder) drawLightning(t)
         if (hazeLevel > 0.02f) drawRect(Color(0xFFD9B77A).copy(alpha = (hazeLevel * 0.38f).coerceAtMost(0.5f)))
 
-        drawSkyline(t, shift, ground, ground2, lit = !isDay)
+        // The horizon sits above the place name so landmarks read in the open sky; below it the city is solid ground
+        // that the reading scrim then settles into.
+        val horizon = h * HORIZON
+        skyline.draw(this, Frame(size.width / 390f, horizon, shift, t, ground, ground2, lit = !isDay))
+        drawRect(ground2, Offset(0f, horizon - 1f), Size(w, h - horizon + 1f))
         // reading scrim: text always sits on a dark, even ground
         drawRect(
             Brush.verticalGradient(
@@ -139,7 +145,7 @@ fun SkyScene(
     }
 }
 
-private fun hash(i: Int, salt: Int = 0): Float {
+internal fun hash(i: Int, salt: Int = 0): Float {
     var x = i * 374761393 + salt * 668265263
     x = (x xor (x ushr 13)) * 1274126177
     x = x xor (x ushr 16)
@@ -292,35 +298,6 @@ private fun DrawScope.drawLightning(t: Float) {
             drawLine(Color(0xFFFFFBD6).copy(alpha = flash), pts[k], pts[k + 1], strokeWidth = 3.2f * d, cap = StrokeCap.Round)
         }
     }
-}
-
-private fun DrawScope.drawSkyline(t: Float, shift: Float, far: Color, near: Color, lit: Boolean) {
-    val d = size.width / 390f
-    val baseY = size.height
-    fun layer(seed: Int, color: Color, minH: Float, maxH: Float, parallax: Float) {
-        var x = -20f * d + shift * parallax * d
-        var i = 0
-        while (x < size.width + 40f * d) {
-            val bw = (26f + hash(i + seed, 51) * 40f) * d
-            val bh = (minH + hash(i + seed, 52) * (maxH - minH)) * d
-            drawRect(color, Offset(x, baseY - bh), Size(bw, bh))
-            if (lit && bw > 20f * d) {
-                val cols = max(2, (bw / (9f * d)).toInt())
-                val rows = max(2, (bh / (13f * d)).toInt())
-                for (cx in 0 until cols) for (ry in 0 until rows) {
-                    val on = hash(cx + ry * 7 + i * 31 + seed, 53)
-                    if (on > 0.72f) {
-                        val tw = 0.55f + 0.45f * (0.5f + 0.5f * sin(t * 0.7f + on * 40f))
-                        drawRect(Color(0xFFFFD98A).copy(alpha = 0.55f * tw), Offset(x + 4f * d + cx * 9f * d, baseY - bh + 6f * d + ry * 13f * d), Size(4f * d, 6f * d))
-                    }
-                }
-            }
-            x += bw + (2f + hash(i + seed, 54) * 6f) * d
-            i++
-        }
-    }
-    layer(100, far, 90f, 190f, 14f)
-    layer(200, near, 40f, 120f, 30f)
 }
 
 internal fun hazeFromAir(value: Int?): Float = if (value == null) 0f else min(1f, max(0f, (value - 55) / 120f))
