@@ -1,4 +1,4 @@
-package app.brolly.ui
+﻿package app.brolly.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import app.brolly.data.Freshness
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -116,28 +119,43 @@ fun SettingsScreen(
                 LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     item { Section(stringResource(R.string.settings_units)) }
                     item {
+                        // Always one sample line, in both units, selected one first: it is the same height for every choice, so
+                        // nothing moves under the thumb. It is the place's real reading when there is one.
+                        val c = backdrop?.tempC
+                        val tempBoth = if (c == null) null else {
+                            val cs = "${c.roundToInt()}°C"; val fs = "${(c * 9.0 / 5.0 + 32.0).roundToInt()}°F"
+                            if (prefs.temp == TempUnit.F) "$fs · $cs" else "$cs · $fs"
+                        }
                         Setting(
                             stringResource(R.string.settings_temperature),
                             listOf(TempUnit.C to "°C", TempUnit.F to "°F"), prefs.temp,
-                            sample = if (prefs.temp == TempUnit.F) stringResource(R.string.settings_sample_temp_f) else null,
+                            sample = if (tempBoth != null) stringResource(R.string.settings_sample_now, tempBoth)
+                            else stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_temp_value)),
                         ) { v -> UserSettings.update { it.copy(temp = v) } }
                     }
                     item {
+                        // Rain is usually 0 when you open settings, so a live reading would teach nothing: a steady shower instead.
                         Setting(
                             stringResource(R.string.settings_rain),
                             listOf(RainUnit.MmH to "mm/h", RainUnit.InH to "in/h"), prefs.rain,
-                            sample = if (prefs.rain == RainUnit.InH) stringResource(R.string.settings_sample_rain_in) else null,
+                            sample = stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_rain_value)),
                         ) { v -> UserSettings.update { it.copy(rain = v) } }
                     }
                     item {
+                        val kmh = backdrop?.windKmh
+                        val order = listOf(prefs.wind) + WindUnit.entries.filter { it != prefs.wind }
+                        val windAll = if (kmh == null) null else order.joinToString(" · ") {
+                            when (it) {
+                                WindUnit.Kmh -> "${kmh.roundToInt()} km/h"
+                                WindUnit.Mph -> "${(kmh * 0.621371).roundToInt()} mph"
+                                WindUnit.Ms -> "${(kmh / 3.6).roundToInt()} m/s"
+                            }
+                        }
                         Setting(
                             stringResource(R.string.settings_wind),
                             listOf(WindUnit.Kmh to "km/h", WindUnit.Mph to "mph", WindUnit.Ms to "m/s"), prefs.wind,
-                            sample = when (prefs.wind) {
-                                WindUnit.Mph -> stringResource(R.string.settings_sample_wind_mph)
-                                WindUnit.Ms -> stringResource(R.string.settings_sample_wind_ms)
-                                else -> null
-                            },
+                            sample = if (windAll != null) stringResource(R.string.settings_sample_now, windAll)
+                            else stringResource(R.string.settings_sample_example, "18 km/h · 11 mph · 5 m/s"),
                         ) { v -> UserSettings.update { it.copy(wind = v) } }
                     }
 
@@ -150,6 +168,11 @@ fun SettingsScreen(
                             sample = stringResource(R.string.settings_motion_note),
                         ) { v -> UserSettings.update { it.copy(motion = v) } }
                     }
+
+                    item { Section(stringResource(R.string.settings_bars)) }
+                    item { Bar(Freshness.Live, stringResource(R.string.legend_measured), stringResource(R.string.bars_live_body)) }
+                    item { Bar(Freshness.Model, stringResource(R.string.legend_estimated), stringResource(R.string.bars_model_body)) }
+                    item { Bar(Freshness.Stale, stringResource(R.string.legend_stale), stringResource(R.string.bars_stale_body)) }
 
                     item { Section(stringResource(R.string.settings_about)) }
                     item {
@@ -164,7 +187,6 @@ fun SettingsScreen(
                             stringResource(R.string.about_nea_link),
                         ) { uri.openUri("https://data.gov.sg") }
                     }
-                    item { Note(stringResource(R.string.about_vs_title), stringResource(R.string.about_vs_body)) }
                     item { Note(stringResource(R.string.about_licence_title), stringResource(R.string.about_licence_body, version)) }
                 }
             }
@@ -183,7 +205,10 @@ private fun Section(title: String) {
 
 /** One setting: an optional label, then single-select pills. The sample line shows what the choice looks like. */
 @Composable
-private fun <T> Setting(label: String?, options: List<Pair<T, String>>, selected: T, sample: String? = null, onSelect: (T) -> Unit) {
+private fun <T> Setting(
+    label: String?, options: List<Pair<T, String>>, selected: T, sample: String? = null,
+    onSelect: (T) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
         Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
@@ -210,6 +235,21 @@ private fun <T> Setting(label: String?, options: List<Pair<T, String>>, selected
                 }
             }
             if (sample != null) Text(sample, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
+        }
+    }
+}
+
+/** One bar of the key, drawn as the readings draw it, with what it means. */
+@Composable
+private fun Bar(freshness: Freshness, name: String, body: String) {
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { FreshnessLine(freshness, OnScene, height = 40.dp) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
+                Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+            }
         }
     }
 }

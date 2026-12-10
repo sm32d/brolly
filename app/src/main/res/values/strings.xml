@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Brolly</string>
 
@@ -123,14 +123,14 @@
     <string name="settings_temperature">Temperature</string>
     <string name="settings_rain">Rain</string>
     <string name="settings_wind">Wind</string>
-    <string name="settings_sample_temp_f">26° Celsius is 79° Fahrenheit</string>
-    <string name="settings_sample_rain_in">5 mm/h is 0.20 in/h</string>
-    <string name="settings_sample_wind_mph">18 km/h is 11 mph</string>
-    <string name="settings_sample_wind_ms">18 km/h is 5 m/s</string>
+    <string name="settings_sample_now">Right now: %1$s</string>
+    <string name="settings_sample_example">For example: %1$s</string>
+    <string name="settings_sample_rain_value">5 mm/h · 0.20 in/h</string>
+    <string name="settings_sample_temp_value">26°C · 79°F</string>
     <string name="settings_motion">Motion</string>
     <string name="settings_motion_system">Follow system</string>
     <string name="settings_motion_calm">Calm</string>
-    <string name="settings_motion_note">Calm holds the sky still: no drifting clouds, rain, stars or blinking lights. The scene stays drawn.</string>
+    <string name="settings_motion_note">Follow system stills the sky when Android\'s Remove animations is on. Calm always holds it still: no drifting clouds, rain, stars or blinking lights.</string>
     <string name="settings_about">About and data sources</string>
     <string name="about_openmeteo_name">Open-Meteo</string>
     <string name="about_openmeteo_body">Forecasts and the weather model for every place. Licensed CC BY 4.0.</string>
@@ -138,8 +138,10 @@
     <string name="about_nea_name">data.gov.sg</string>
     <string name="about_nea_body">Live Singapore station readings from the National Environment Agency, under the Singapore Open Data Licence.</string>
     <string name="about_nea_link">data.gov.sg</string>
-    <string name="about_vs_title">Station or forecast model</string>
-    <string name="about_vs_body">A solid bar beside a reading means a weather station measured it. A dashed bar means a forecast model computed it, which is what you see where no station reports. A short bar means the reading is getting old.</string>
+    <string name="settings_bars">Reading the bars</string>
+    <string name="bars_live_body">A weather station read this recently.</string>
+    <string name="bars_model_body">A forecast model computed it, which is what you see where no station reports.</string>
+    <string name="bars_stale_body">A station read it, but the reading is getting old.</string>
     <string name="about_licence_title">Brolly</string>
     <string name="about_licence_body">Free software under the GNU General Public License v3. Version %1$s.</string>
 
@@ -175,3 +177,4 @@
     <string name="sky_word_thunder">Thunderstorms</string>
     <string name="sky_word_snow">Snow</string>
 </resources>
+
