@@ -247,11 +247,12 @@ private fun PlacePage(
             state = pull,
             modifier = Modifier.fillMaxSize(),
             indicator = {
-                // the corner spinner already shows an active refresh; this only follows the finger
+                // Same spot as the corner spinner (TopStatus), which takes over once the refresh runs, so the
+                // spinner never jumps from one place to another. This part only fades in as the finger pulls.
                 if (!state.loading) Box(
-                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 56.dp)
-                        .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f); translationY = pull.distanceFraction.coerceIn(0f, 1.4f) * 40.dp.toPx() },
-                ) { LoadingIndicator(Modifier.size(40.dp), color = Color.White) }
+                    Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp)
+                        .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
+                ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
             },
         ) {
         LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = w != null) {
