@@ -380,17 +380,32 @@ private fun scaled(k: Float, art: (Pen, Frame, Color) -> Unit): (Pen, Frame, Col
 
 // ---- India ----------------------------------------------------------------------------------
 
-private fun goldTint(f: Frame, c: Color) = lerp(c, Color(0xFFE9B949), if (f.lit) 0.85f else 0.5f)
+private fun goldTint(f: Frame, c: Color) = lerp(c, Color(0xFFE9B949), if (f.lit) 0.9f else 0.82f)
 
 private fun harmandirSahib(p: Pen, f: Frame, c: Color) {
     val g = goldTint(f, c)
-    p.rect(c, -48f, 0f, 48f, 5f)
-    p.rect(c, -30f, 5f, 30f, 30f)
-    for (x in listOf(-28f, -14f, 14f, 28f)) p.fill(g) { m(x - 5f, 30f); q(x - 5f, 42f, x, 44f); q(x + 5f, 42f, x + 5f, 30f); z() }
-    p.rect(g, -19f, 29f, 19f, 34f)
-    p.fill(g) { m(-17f, 34f); c(-19f, 58f, -7f, 70f, 0f, 78f); c(7f, 70f, 19f, 58f, 17f, 34f); z() }
-    p.line(g, 0f, 76f, 0f, 90f, 1.4f); p.dot(g, 0f, 91f, 1.7f)
-    if (f.lit) p.rect(WindowGold.copy(alpha = 0.55f), -24f, 12f, 24f, 15f)
+    val fl = Color.Black.copy(alpha = 0.16f)
+    // the sarovar's edge and the causeway that runs out to the sanctum
+    p.rect(c, -64f, 0f, 64f, 3f)
+    p.rect(c, -118f, 1.2f, -26f, 4.4f)
+    for (k in 0..6) p.rect(c, -112f + k * 14f, 4.4f, -110.6f + k * 14f, 8f)
+    // marble sanctum, then the gilded upper storey
+    p.rect(c, -24f, 3f, 24f, 22f)
+    p.rect(g, -22f, 22f, 22f, 38f)
+    p.rect(g, -24f, 36f, 24f, 39f)
+    for (k in -4..4) p.line(fl, k * 5f, 23f, k * 5f, 36f, 0.7f)
+    // chhatris along the roofline
+    for (x in listOf(-20f, -9f, 9f, 20f)) {
+        p.rect(g, x - 3f, 39f, x + 3f, 45f)
+        p.fill(g) { m(x - 3.8f, 45f); q(x, 55f, x + 3.8f, 45f); z() }
+        p.line(g, x, 52f, x, 57f, 0.8f)
+    }
+    // the fluted, lotus-shaped dome
+    p.rect(g, -17f, 38f, 17f, 41f)
+    p.fill(g) { m(-16f, 41f); c(-22f, 46f, -17f, 56f, 0f, 61f); c(17f, 56f, 22f, 46f, 16f, 41f); z() }
+    for (k in listOf(-10f, -5f, 0f, 5f, 10f)) p.line(fl, k, 42f, k * 0.45f, 58f, 0.7f)
+    p.line(g, 0f, 60f, 0f, 70f, 1.3f); p.dot(g, 0f, 71f, 1.8f)
+    if (f.lit) p.rect(WindowGold.copy(alpha = 0.6f), -18f, 8f, 18f, 11f)
 }
 
 private fun babaAtal(p: Pen, f: Frame, c: Color) {
@@ -633,7 +648,7 @@ object Skylines {
         "amritsar",
         Look(22f, 46f, listOf(Roof.Flat, Roof.Mansard, Roof.Tank, Roof.Flat)), 30f..70f,
         Look(24f, 50f, listOf(Roof.Flat, Roof.Mansard, Roof.Tank)), 4f..18f,
-        listOf(0.20f to scaled(1.7f, ::babaAtal), 0.58f to scaled(1.7f, ::harmandirSahib)),
+        listOf(0.14f to scaled(1.5f, ::babaAtal), 0.60f to scaled(1.5f, ::harmandirSahib)),
     )
 
     private val Delhi: Skyline = Composed(

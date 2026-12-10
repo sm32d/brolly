@@ -401,10 +401,13 @@ fun PlacesScreen(
     onRemove: (Place) -> Unit,
     onRestore: (Place, Int) -> Unit,
     onDismiss: () -> Unit,
+    /** Living as the leftmost page of the feed: no entrance, no Done or X, and the sky behind only moves while it is on screen. */
+    embedded: Boolean = false,
+    active: Boolean = true,
 ) {
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val enter = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+    val enter = remember { androidx.compose.animation.core.MutableTransitionState(embedded).apply { targetState = true } }
     var removed by remember { mutableStateOf<Pair<Place, Int>?>(null) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
@@ -412,10 +415,11 @@ fun PlacesScreen(
     val closeLabel = stringResource(R.string.action_close)
 
     fun leave(then: () -> Unit) {
-        scope.launch { enter.targetState = false; kotlinx.coroutines.delay(240); then() }
+        if (embedded) then()
+        else scope.launch { enter.targetState = false; kotlinx.coroutines.delay(240); then() }
     }
 
-    androidx.activity.compose.BackHandler(enabled = enter.targetState) { leave(onDismiss) }
+    androidx.activity.compose.BackHandler(enabled = enter.targetState && !embedded) { leave(onDismiss) }
     LaunchedEffect(query) {
         if (query.trim().length >= 2) {
             kotlinx.coroutines.delay(350)
@@ -423,7 +427,7 @@ fun PlacesScreen(
         }
     }
     // With a list to manage, the keyboard waits for a tap; a new user with no places gets it straight away.
-    LaunchedEffect(Unit) { if (existing.size <= 1) { kotlinx.coroutines.delay(280); runCatching { focus.requestFocus() } } }
+    LaunchedEffect(Unit) { if (!embedded && existing.size <= 1) { kotlinx.coroutines.delay(280); runCatching { focus.requestFocus() } } }
     LaunchedEffect(removed) { if (removed != null) { kotlinx.coroutines.delay(5000); removed = null } }
 
     androidx.compose.animation.AnimatedVisibility(
@@ -442,7 +446,7 @@ fun PlacesScreen(
                     windKmh = backdrop.windKmh ?: 8.0,
                     hazeLevel = app.brolly.ui.scene.hazeFromAir(backdrop.air?.value),
                     shift = 0f,
-                    active = true,
+                    active = active,
                     modifier = Modifier.fillMaxSize(),
                     skyline = backdropSkyline,
                 )
@@ -453,15 +457,20 @@ fun PlacesScreen(
                 ),
             )
             Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.add_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = OnScene)
-                    Box(
-                        Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { leave(onDismiss) }
-                            .semantics { contentDescription = closeLabel },
-                        contentAlignment = Alignment.Center,
-                    ) { GlyphIcon(Glyph.Close, OnScene, size = 24.dp) }
+                if (embedded) {
+                    // the page-dots pill floats at the top; the search field starts below it
+                    Spacer(Modifier.size(76.dp))
+                } else {
+                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.add_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = OnScene)
+                        Box(
+                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { leave(onDismiss) }
+                                .semantics { contentDescription = closeLabel },
+                            contentAlignment = Alignment.Center,
+                        ) { GlyphIcon(Glyph.Close, OnScene, size = 24.dp) }
+                    }
+                    Spacer(Modifier.size(14.dp))
                 }
-                Spacer(Modifier.size(14.dp))
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -531,7 +540,7 @@ fun PlacesScreen(
                 }
             }
             // Done sits at the bottom, in thumb reach; the X at the top stays for habit.
-            Box(
+            if (!embedded) Box(
                 Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 16.dp)
                     .heightIn(min = 52.dp).widthIn(min = 140.dp).clip(RoundedCornerShape(26.dp))
                     .background(Color.White.copy(alpha = 0.14f)).clickable { leave(onDismiss) }.padding(horizontal = 32.dp),
@@ -540,7 +549,7 @@ fun PlacesScreen(
             // Undo for a removal: five seconds, above Done.
             androidx.compose.animation.AnimatedVisibility(
                 removed != null,
-                Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
+                Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (embedded) 24.dp else 84.dp),
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { it / 2 },
                 exit = androidx.compose.animation.fadeOut(),
             ) {

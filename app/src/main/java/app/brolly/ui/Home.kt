@@ -13,6 +13,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,13 +104,16 @@ fun HomeFeed(
     onPageSettled: (Place) -> Unit,
     onRetry: (Place) -> Unit,
     onPinStation: (Place, String, String) -> Unit = { _, _, _ -> },
-    onAdd: () -> Unit,
+    /** The leftmost page, like Discover beside a home screen. Receives whether it is the page on screen. */
+    placesPage: @Composable (active: Boolean) -> Unit,
     focusPlaceId: String? = null,
     onFocused: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (places.isEmpty()) return
-    val pager = rememberPagerState(pageCount = { places.size })
+    // Page 0 is Places; the places themselves are pages 1..n, and the feed opens on the first of them.
+    val pager = rememberPagerState(initialPage = 1, pageCount = { places.size + 1 })
+    val placesLabel = stringResource(R.string.action_add)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
 
@@ -116,21 +122,29 @@ fun HomeFeed(
         val id = focusPlaceId ?: return@LaunchedEffect
         val index = places.indexOfFirst { it.id == id }
         if (index >= 0) {
-            pager.animateScrollToPage(index)
+            pager.animateScrollToPage(index + 1)
             onFocused()
         }
     }
 
     LaunchedEffect(pager.settledPage, places.size) {
-        places.getOrNull(pager.settledPage)?.let(onPageSettled)
+        places.getOrNull(pager.settledPage - 1)?.let(onPageSettled)
     }
+
+    // Back from Places returns to the place you came from before it leaves the app
+    androidx.activity.compose.BackHandler(enabled = pager.currentPage == 0) { scope.launch { pager.animateScrollToPage(1) } }
 
     // How far the current place has scrolled into its readings: fades the dots out and the place name in.
     var readingsDepth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
     Box(modifier.fillMaxSize().background(Ink)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { places[it].id }) { page ->
-            val place = places[page]
+        HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { if (it == 0) "places" else places[it - 1].id }) { page ->
+            if (page == 0) {
+                placesPage(pager.currentPage == 0)
+                return@HorizontalPager
+            }
+            val i = page - 1
+            val place = places[i]
             val state = states[place.id] ?: WeatherState(loading = true)
             val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
             PlacePage(
@@ -139,22 +153,27 @@ fun HomeFeed(
                 shift = offset.coerceIn(-1f, 1f),
                 visible = abs(offset) < 1.01f,
                 settled = page == pager.settledPage && abs(pager.currentPageOffsetFraction) < 0.01f,
-                nextName = places.getOrNull(page + 1)?.name,
-                prevName = places.getOrNull(page - 1)?.name,
+                nextName = places.getOrNull(i + 1)?.name,
+                // the first place's neighbour on the left is the Places page
+                prevName = if (i > 0) places[i - 1].name else placesLabel,
                 onDepth = { if (page == pager.settledPage) readingsDepth = it },
-                onPrev = { if (page > 0) scope.launch { pager.animateScrollToPage(page - 1) } },
+                onPrev = { scope.launch { pager.animateScrollToPage(page - 1) } },
                 onRetry = { onRetry(place) },
-                onAdd = onAdd,
                 onShare = { state.weather?.let { shareWeather(ctx, place, it) } },
                 onPin = { kind, station -> onPinStation(place, kind, station) },
-                onNext = { if (page + 1 < places.size) scope.launch { pager.animateScrollToPage(page + 1) } },
+                onNext = { if (page < places.size) scope.launch { pager.animateScrollToPage(page + 1) } },
             )
         }
-        PageDots(pager, places.size, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 3f).coerceIn(0f, 1f) })
+        PageDots(
+            pager, places.size, onOpen = { scope.launch { pager.animateScrollToPage(if (pager.currentPage == 0) 1 else 0) } },
+            enabled = readingsDepth < 0.2f,
+            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 3f).coerceIn(0f, 1f) },
+        )
         // Deep in the readings the dots give way to the place you are on, so you never lose it.
-        val cur = places.getOrNull(pager.settledPage)
+        val cur = places.getOrNull(pager.settledPage - 1)
         val curTemp = cur?.let { states[it.id]?.weather?.tempC }
-        if (cur != null && curTemp != null) {
+        // Composed only once it starts to appear: an invisible Surface would still swallow taps meant for the dots.
+        if (cur != null && curTemp != null && readingsDepth > 0.25f) {
             Box(
                 Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp)
                     .graphicsLayer { alpha = ((readingsDepth - 0.3f) / 0.4f).coerceIn(0f, 1f) },
@@ -183,7 +202,6 @@ private fun PlacePage(
     onDepth: (Float) -> Unit,
     onPrev: () -> Unit,
     onRetry: () -> Unit,
-    onAdd: () -> Unit,
     onShare: () -> Unit,
     onPin: (String, String) -> Unit,
     onNext: () -> Unit,
@@ -237,7 +255,6 @@ private fun PlacePage(
                             onDetails = { scope.launch { list.animateScrollToItem(1) } },
                             modifier = Modifier.align(Alignment.BottomStart),
                         )
-                        Rail(onAdd, settled, Modifier.align(Alignment.CenterEnd))
                     }
                 }
             }
@@ -272,8 +289,8 @@ private fun Info(
 ) {
     val ctx = LocalContext.current
     val now = rememberNow()
-    // text keeps clear of the side buttons; the bottom row of hints may use the full width
-    val clearRail = Modifier.padding(end = 92.dp)
+    // nothing floats at the right edge any more, so text may use the full width
+    val clearRail = Modifier
     val temp by animateFloatAsState(w.tempC.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "temp")
     val tempDesc = stringResource(R.string.temp_desc, temp.roundToInt())
     val air = w.air
@@ -385,54 +402,38 @@ private fun Chip(text: String) {
 }
 
 @Composable
-private fun Rail(onAdd: () -> Unit, settled: Boolean, modifier: Modifier) {
-    Column(
-        modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(end = 14.dp, bottom = 40.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        RailButton(Glyph.Places, stringResource(R.string.action_add), onAdd, Modifier.reveal(settled, 120))
-    }
-}
-
-@Composable
-private fun RailButton(glyph: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PageDots(pager: PagerState, count: Int, onOpen: () -> Unit, enabled: Boolean, modifier: Modifier) {
+    val label = stringResource(R.string.action_add)
+    val onPlaces = pager.currentPage == 0
+    val pageDesc = if (onPlaces) label else stringResource(R.string.page_of, pager.currentPage, count) + ", " + label
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
-    Column(
-        modifier
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
+    // The dots are the way into Places, so they are one pill: dots, then the mark that says it opens something.
+    // The pill is 40dp; the clickable area around it brings the touch target to 48dp.
+    Box(
+        modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 6.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = src, indication = null, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = label; role = Role.Button }
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = pageDesc; role = Role.Button }
+            .padding(vertical = 4.dp),
     ) {
-        Box(
-            Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF05060F).copy(alpha = 0.4f)),
-            contentAlignment = Alignment.Center,
-        ) { GlyphIcon(glyph, Color.White, size = 24.dp) }
-        Text(
-            label, Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF05060F).copy(alpha = 0.4f)).padding(horizontal = 7.dp, vertical = 2.dp), color = OnScene,
-            style = MaterialTheme.typography.labelSmall.copy(shadow = Shadow(Color(0xCC05060F), Offset(0f, 2f), 6f)),
-        )
-    }
-}
-
-@Composable
-private fun PageDots(pager: PagerState, count: Int, modifier: Modifier) {
-    if (count < 2) return
-    val pageDesc = stringResource(R.string.page_of, pager.currentPage + 1, count)
-    Row(
-        modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 14.dp)
-            .semantics { contentDescription = pageDesc },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(count) { i ->
-            val on = i == pager.currentPage
-            val width by animateDpAsState(if (on) 22.dp else 7.dp, spring(Spring.DampingRatioMediumBouncy), label = "dot")
-            Box(Modifier.size(width, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.65f)))
+        Row(
+            Modifier.height(40.dp).clip(CircleShape)
+                .background(Color(0xFF05060F).copy(alpha = 0.34f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                .padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The leftmost slot is the Places page: a search glyph, because that is what it is for.
+            GlyphIcon(Glyph.Search, Color.White.copy(alpha = if (onPlaces) 0.95f else 0.65f), size = 16.dp)
+            Spacer(Modifier.width(2.dp))
+            repeat(count) { i ->
+                val on = i + 1 == pager.currentPage
+                val width by animateDpAsState(if (on) 22.dp else 7.dp, spring(Spring.DampingRatioMediumBouncy), label = "dot")
+                Box(Modifier.size(width, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.65f)))
+            }
         }
     }
 }

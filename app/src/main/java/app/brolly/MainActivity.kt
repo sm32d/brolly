@@ -43,7 +43,6 @@ class MainActivity : ComponentActivity() {
                 val results by vm.results.collectAsStateWithLifecycle()
                 val searching by vm.searching.collectAsStateWithLifecycle()
                 val searchFailed by vm.searchFailed.collectAsStateWithLifecycle()
-                var showPlaces by remember { mutableStateOf(false) }
                 var currentId by remember { mutableStateOf<String?>(null) }
                 var focusId by remember { mutableStateOf<String?>(null) }
 
@@ -53,36 +52,35 @@ class MainActivity : ComponentActivity() {
                     onPageSettled = { currentId = it.id; vm.refresh(it.id) },
                     onRetry = { vm.refresh(it.id, force = true) },
                     onPinStation = { place, kind, station -> vm.pinStation(place.id, kind, station) },
-                    onAdd = { showPlaces = true },
+                    placesPage = { active ->
+                        PlacesScreen(
+                            existing = places,
+                            weatherOf = { states[it.id]?.weather },
+                            backdrop = states[currentId ?: places.firstOrNull()?.id]?.weather,
+                            backdropSkyline = places.firstOrNull { it.id == (currentId ?: places.firstOrNull()?.id) }
+                                ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
+                            results = results,
+                            searching = searching,
+                            searchFailed = searchFailed,
+                            onSearch = vm::search,
+                            // Add (or just open it if it's already yours) and land on it.
+                            onPick = { p ->
+                                if (places.none { it.id == p.id }) vm.add(p)
+                                vm.clearSearch()
+                                focusId = p.id
+                            },
+                            onOpen = { p -> vm.clearSearch(); focusId = p.id },
+                            onMove = { p, by -> vm.move(p.id, by) },
+                            onRemove = { vm.remove(it.id) },
+                            onRestore = vm::restore,
+                            onDismiss = {},
+                            embedded = true,
+                            active = active,
+                        )
+                    },
                     focusPlaceId = focusId,
                     onFocused = { focusId = null },
                 )
-
-                if (showPlaces) {
-                    PlacesScreen(
-                        existing = places,
-                        weatherOf = { states[it.id]?.weather },
-                        backdrop = states[currentId ?: places.firstOrNull()?.id]?.weather,
-                        backdropSkyline = places.firstOrNull { it.id == (currentId ?: places.firstOrNull()?.id) }
-                            ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
-                        results = results,
-                        searching = searching,
-                        searchFailed = searchFailed,
-                        onSearch = vm::search,
-                        // Add (or just open it if it's already yours) and land on it.
-                        onPick = { p ->
-                            if (places.none { it.id == p.id }) vm.add(p)
-                            vm.clearSearch()
-                            focusId = p.id
-                            showPlaces = false
-                        },
-                        onOpen = { p -> vm.clearSearch(); focusId = p.id; showPlaces = false },
-                        onMove = { p, by -> vm.move(p.id, by) },
-                        onRemove = { vm.remove(it.id) },
-                        onRestore = vm::restore,
-                        onDismiss = { vm.clearSearch(); showPlaces = false },
-                    )
-                }
             }
         }
     }
