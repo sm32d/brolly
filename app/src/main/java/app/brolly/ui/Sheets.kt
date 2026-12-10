@@ -414,6 +414,7 @@ fun PlacesScreen(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
     val focus = remember { FocusRequester() }
+    val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val closeLabel = stringResource(R.string.action_close)
 
     fun leave(then: () -> Unit) {
@@ -501,6 +502,8 @@ fun PlacesScreen(
                     isRefreshing = refreshing && query.isBlank(),
                     onRefresh = { if (query.isBlank()) onRefresh() },
                     modifier = Modifier.fillMaxWidth().weight(1f),
+                    state = pullState,
+                    indicator = {},
                 ) {
                     when {
                         searching -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).size(56.dp), color = Color.White)
@@ -556,6 +559,11 @@ fun PlacesScreen(
                     }
                 }
             }
+            // Same loader and corner as on a place page: fades in with the pull, stays while refreshing.
+            if (embedded) Box(
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp)
+                    .graphicsLayer { alpha = if (refreshing) 1f else pullState.distanceFraction.coerceIn(0f, 1f) },
+            ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
             // Done sits at the bottom, in thumb reach; the X at the top stays for habit.
             if (!embedded) Box(
                 Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 16.dp)
