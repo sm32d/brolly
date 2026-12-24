@@ -1,6 +1,8 @@
 package app.brolly.ui
 
 import app.brolly.data.active
+import app.brolly.data.Freshness
+import app.brolly.data.Reading
 import android.content.Context
 import app.brolly.R
 import app.brolly.data.AirBand
@@ -15,9 +17,12 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
     val elapsed = ((now - w.fetchedAtMs) / 60_000L).coerceAtLeast(0)
     val minutes = w.minutesToRain?.minus(elapsed.toInt())
     val currentPrecip = w.active("rain", now)
+    val gauge = w.readings.firstOrNull { it.kind == "rain" }
     val forecast = w.nowcastText?.takeIf { now < w.nowcastEnd }
     val first = when {
         elapsed >= 60 -> "Last update " + ageText(c, elapsed.toInt()) + "."
+        gauge != null && gauge.freshness(now) == Freshness.Delayed && w.rainMmH >= 0.1 ->
+            c.getString(R.string.rain_observed, ageText(c, gauge.ageMinutes(now)))
         currentPrecip && w.sky == Sky.Snow -> c.getString(R.string.sky_snow)
         currentPrecip && w.rainMmH >= 0.1 -> when (w.sky) {
             Sky.Thunder -> c.getString(R.string.sky_thunder)
@@ -79,6 +84,11 @@ fun uvLabel(c: Context, b: UvBand): String = c.getString(
         UvBand.Extreme -> R.string.uv_extreme
     },
 )
+
+internal fun Reading.ageLabel(c: Context, now: Long): String {
+    val age = ageText(c, ageMinutes(now))
+    return if (freshness(now) == Freshness.Delayed) c.getString(R.string.delayed_age, age) else age
+}
 
 fun ageText(c: Context, minutes: Int): String = when {
     minutes < 1 -> c.getString(R.string.age_now)

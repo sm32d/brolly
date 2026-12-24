@@ -115,10 +115,10 @@ class Repository(
             .sortedBy { if (it.station == p.pinned[it.kind]) 0 else 1 }
             .toMutableList()
         val previous = cached(p)
-        // A partial refresh must not roll a gauge back or replace live observations with estimates.
+        // A partial refresh must not roll a gauge back or replace usable observations with estimates.
         if (Singapore.covers(p) && previous?.latitude == p.lat && previous.longitude == p.lon) {
             val gauges = previous.readings.filter {
-                it.kind == "rain" && !it.modelled && it.freshness(now) == Freshness.Live
+                it.kind == "rain" && !it.modelled && it.freshness(now) != Freshness.Stale
             }
             val incoming = readings.firstOrNull { it.kind == "rain" }
             if (gauges.isNotEmpty() && (incoming == null || gauges.first().observedAtMs > incoming.observedAtMs)) {

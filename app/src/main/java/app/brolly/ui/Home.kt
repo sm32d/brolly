@@ -424,7 +424,8 @@ private fun Info(
         // Each source gets its own line with its own age, so "Temp" and "Rain" are never mixed up
         // and an age never wraps away from its station.
         val rainRead = w.readings.firstOrNull { it.kind == "rain" }?.takeIf {
-            it.modelled != w.tempModelled || it.station != w.tempSource || it.observedAtMs != w.tempObservedAtMs
+            it.freshness(now) == Freshness.Delayed || it.modelled != w.tempModelled ||
+                it.station != w.tempSource || it.observedAtMs != w.tempObservedAtMs
         }
         Row(
             Modifier.padding(end = 24.dp).clip(RoundedCornerShape(12.dp))
@@ -436,7 +437,7 @@ private fun Info(
                 if (w.tempModelled) SourceLine(fresh, null, stringResource(R.string.model_source), ageText(ctx, ageMin))
                 else SourceLine(fresh, if (rainRead != null) stringResource(R.string.label_temp) else null, w.tempSource, ageText(ctx, ageMin))
                 if (rainRead != null) SourceLine(rainRead.freshness(now), stringResource(R.string.label_rain),
-                    if (rainRead.modelled) rainRead.source else rainRead.station, ageText(ctx, rainRead.ageMinutes(now)))
+                    if (rainRead.modelled) rainRead.source else rainRead.station, rainRead.ageLabel(ctx, now))
             }
             GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
         }

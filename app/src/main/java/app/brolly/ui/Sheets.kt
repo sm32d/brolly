@@ -341,7 +341,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     val sub = buildString {
         append(primary.station)
         if (primary.cadenceMin >= 60 && !primary.modelled) { append(" · "); append(hourly) }
-        append(" · "); append(ageText(ctx, primary.ageMinutes(now)).replace(' ', '\u00a0'))
+        append(" · "); append(primary.ageLabel(ctx, now).replace(' ', '\u00a0'))
     }
     // A tag only where a choice of station exists: "Your pick" once you have chosen one.
     val picked = multi && pinned != null && primary.station == pinned
@@ -431,7 +431,7 @@ private fun StationRow(ctx: android.content.Context, r: Reading, now: Long, tag:
     val tagged = tag != null
     val f = r.freshness(now)
     val where = r.distanceKm?.let { distText(it) } ?: r.source
-    val sub = "$where · ${ageText(ctx, r.ageMinutes(now))}"
+    val sub = "$where · ${r.ageLabel(ctx, now)}"
     val value = readingValue(ctx, r)
     Row(
         Modifier.fillMaxWidth()

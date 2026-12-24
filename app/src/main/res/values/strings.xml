@@ -4,6 +4,8 @@
 
     <!-- headline pieces -->
     <string name="rain_now">Raining now.</string>
+    <string name="rain_observed">Rain recorded %1$s.</string>
+    <string name="delayed_age">Delayed · %1$s</string>
     <string name="rain_in_min">Rain in about %1$d min.</string>
     <string name="rain_in_h">Rain in about %1$d h.</string>
     <string name="no_rain">No rain expected in the next day.</string>

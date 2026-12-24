@@ -100,7 +100,7 @@ fun FreshnessLine(freshness: Freshness, color: Color, modifier: Modifier = Modif
         val x = size.width / 2
         val w = 2.2.dp.toPx()
         when (freshness) {
-            Freshness.Live -> drawLine(color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
+            Freshness.Live, Freshness.Delayed -> drawLine(color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
             Freshness.Model -> drawLine(
                 color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Butt,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),

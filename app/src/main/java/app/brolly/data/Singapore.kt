@@ -24,13 +24,33 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 object Singapore {
     private const val BASE = "https://api-open.data.gov.sg/v2/real-time/api"
-    private const val SOURCE = "NEA via data.gov.sg"
+    internal const val SOURCE = "NEA via data.gov.sg"
+    internal const val RAIN_LIVE_MS = 10 * 60_000L
     private val json = Json { ignoreUnknownKeys = true }
 
     // National feeds are the same for every place, so share one snapshot for a few minutes.
     // This also keeps us well inside the open API's rate limit.
-    private val snapshots = HashMap<String, Pair<Long, String>>()
+    private data class Snapshot(val fetched: Long, val recheck: Long, val body: String)
+    private val snapshots = HashMap<String, Snapshot>()
     private const val TTL_MS = 4 * 60_000L
+
+    // A late batch must not get another four minutes in cache. Share a short window
+    // across places and the prefetch/parse passes, even when NEA is behind.
+    internal fun rainRecheckAt(fetched: Long, observed: Long): Long =
+        (observed + RAIN_LIVE_MS).coerceIn(fetched + 20_000L, fetched + TTL_MS)
+
+    private fun snapshot(path: String, body: String): Snapshot {
+        val fetched = System.currentTimeMillis()
+        val recheck = if (path == "rainfall") {
+            val observed = runCatching {
+                val data = json.parseToJsonElement(body).jsonObject["data"]!!.jsonObject
+                val stamp = data["readings"]!!.jsonArray.first().jsonObject["timestamp"]!!.jsonPrimitive.content
+                OffsetDateTime.parse(stamp).toInstant().toEpochMilli()
+            }.getOrDefault(0L)
+            rainRecheckAt(fetched, observed)
+        } else fetched + ttl(path)
+        return Snapshot(fetched, recheck, body)
+    }
 
     // The day's forecast changes a few times a day, so it is fetched far less often than the live readings.
     private fun ttl(path: String) = if (path == "twenty-four-hr-forecast" || path == "four-day-outlook") 30 * 60_000L else TTL_MS
@@ -67,13 +87,14 @@ object Singapore {
 
     private suspend fun download(path: String): String {
         val now = System.currentTimeMillis()
-        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < ttl(path) } }?.let { return it.second }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now < it.recheck } }?.let { return it.body }
         var failure: Throwable? = null
         for (attempt in 0..1) {
             awaitTurn()
             val got = runCatching { Http.get("$BASE/$path") }
             got.getOrNull()?.let { body ->
-                synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
+                val fresh = snapshot(path, body)
+                synchronized(snapshots) { snapshots[path] = fresh }
                 return body
             }
             failure = got.exceptionOrNull()
@@ -82,7 +103,7 @@ object Singapore {
             resumeAt.set(android.os.SystemClock.elapsedRealtime() + 1500L)
         }
         // still failing: an older snapshot, if we have one, rather than nothing
-        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < STALE_OK_MS } }?.let { return it.second }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched < STALE_OK_MS } }?.let { return it.body }
         throw failure ?: IllegalStateException("no data for $path")
     }
 

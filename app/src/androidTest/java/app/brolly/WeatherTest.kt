@@ -3,6 +3,7 @@ package app.brolly
 import androidx.test.platform.app.InstrumentationRegistry
 import app.brolly.data.*
 import app.brolly.ui.headline
+import app.brolly.ui.ageLabel
 import app.brolly.ui.freshSample
 import app.brolly.ui.scene.Skylines
 import kotlinx.coroutines.CompletableDeferred
@@ -165,6 +166,41 @@ class WeatherTest {
         checkArt(1.254, 103.821, "sentosa")
     }
 
+    @Test fun neaRainAgeLimits() {
+        val gauge = rain.copy(source = Singapore.SOURCE)
+        assertEquals(Freshness.Live, gauge.freshness(now + 600_000))
+        assertEquals(Freshness.Delayed, gauge.freshness(now + 600_001))
+        assertEquals(Freshness.Delayed, gauge.freshness(now + 1_800_000))
+        assertEquals(Freshness.Stale, gauge.freshness(now + 1_800_001))
+        assertEquals(Freshness.Stale, gauge.copy(kind = "temp").freshness(now + 660_000))
+        assertEquals(Freshness.Model, rain.copy(modelled = true, cadenceMin = 60).freshness(now + 1_860_000))
+        val delayed = weather.copy(sky = Sky.Rain, readings = listOf(gauge))
+        assertTrue(gauge.ageLabel(context, now + 900_000).contains("Delayed"))
+        assertTrue(headline(context, delayed, now + 900_000).contains("Rain recorded"))
+        assertFalse(delayed.active("rain", now + 1_800_001))
+    }
+
+    @Test fun rainfallCacheTracksObservationTime() {
+        assertEquals(now + 240_000, Singapore.rainRecheckAt(now, now - 60_000))
+        assertEquals(now + 60_000, Singapore.rainRecheckAt(now, now - 540_000))
+        assertEquals(now + 20_000, Singapore.rainRecheckAt(now, now - 660_000))
+        assertEquals(now + 20_000, Singapore.rainRecheckAt(now, now - 1_790_000))
+    }
+
+    @Test fun delayedGaugeBeatsModelUntilExpiry() = runBlocking {
+        val instant = System.currentTimeMillis()
+        var gauge = rain.copy(source = Singapore.SOURCE, value = 0.0, observedAtMs = instant - 1_740_000)
+        val repo = Repository(context, File(context.cacheDir, "rain-expiry"),
+            forecast = { _, time -> sample("").copy(observedAtMs = time, sky = Sky.Rain) },
+            singapore = { Singapore.Result(listOf(gauge), null, gauge, null, null, null, null, null, 0) },
+            airQuality = { null })
+        val delayed = repo.refresh(here)
+        assertEquals(0.0, delayed.rainMmH, 0.001)
+        assertEquals(gauge.station, delayed.rainSource)
+        gauge = gauge.copy(observedAtMs = instant - 1_860_000)
+        assertTrue(repo.refresh(here).readings.single { it.kind == "rain" }.modelled)
+    }
+
     @Test fun partialRefreshPreservesOnlyLiveGauge() = runBlocking {
         val instant = System.currentTimeMillis()
         val gauge = rain.copy(observedAtMs = instant - 120000)
@@ -178,6 +214,9 @@ class WeatherTest {
         val result = repo.refresh(here)
         assertEquals(29.0, result.tempC, 0.001)
         assertEquals(gauge, result.readings.single { it.kind == "rain" })
+        val delayed = gauge.copy(source = Singapore.SOURCE, observedAtMs = instant - 1_200_000)
+        repo.store(saved.copy(readings = listOf(delayed)))
+        assertEquals(delayed, repo.refresh(here).readings.single { it.kind == "rain" })
         repo.store(saved.copy(readings = listOf(rain)))
         assertTrue(repo.refresh(here).readings.single { it.kind == "rain" }.modelled)
     }

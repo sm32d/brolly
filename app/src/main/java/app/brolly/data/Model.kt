@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 enum class Sky { Clear, PartlyCloudy, Overcast, Haze, Drizzle, Rain, Thunder, Snow }
 
 /** How much to trust a reading right now. Drawn as line form in the UI, never colour alone. */
-enum class Freshness { Live, Model, Stale }
+enum class Freshness { Live, Delayed, Model, Stale }
 
 @Serializable
 data class Place(
@@ -34,6 +34,11 @@ data class Reading(
     val distanceKm: Double? = null,
 ) {
     fun freshness(nowMs: Long): Freshness = when {
+        kind == "rain" && !modelled && source == Singapore.SOURCE -> when {
+            nowMs - observedAtMs > 30 * 60_000L -> Freshness.Stale
+            nowMs - observedAtMs > Singapore.RAIN_LIVE_MS -> Freshness.Delayed
+            else -> Freshness.Live
+        }
         ageMinutes(nowMs) > cadenceMin * 2 -> Freshness.Stale
         modelled -> Freshness.Model
         else -> Freshness.Live
