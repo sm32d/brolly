@@ -96,6 +96,7 @@
     <string name="sheet_forecast_note">Forecast hours are computed by a model, not read from stations.</string>
     <string name="legend_measured">Measured</string>
     <string name="legend_estimated">Estimated</string>
+    <string name="legend_delayed">Delayed</string>
     <string name="legend_stale">Out of date</string>
     <string name="sheet_legend_note">Measured: read by a station near you. Estimated: computed by a forecast model (Open-Meteo), not read by any sensor.</string>
     <string name="shown_above">Shown above</string>

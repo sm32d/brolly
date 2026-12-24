@@ -66,6 +66,18 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
 // The model runs on a 15-minute grid, so never claim finer than that.
 private fun roundTo15(min: Int): Int = ((min + 7) / 15 * 15).coerceAtLeast(15)
 
+/** The current condition in one or two words, for the hero and the daily rows. */
+internal fun skyWordRes(sky: Sky): Int = when (sky) {
+    Sky.Clear -> R.string.sky_word_clear
+    Sky.PartlyCloudy -> R.string.sky_word_partly
+    Sky.Overcast -> R.string.sky_word_overcast
+    Sky.Haze -> R.string.sky_word_haze
+    Sky.Drizzle -> R.string.sky_word_drizzle
+    Sky.Rain -> R.string.sky_word_rain
+    Sky.Thunder -> R.string.sky_word_thunder
+    Sky.Snow -> R.string.sky_word_snow
+}
+
 fun airLabel(c: Context, b: AirBand): String = c.getString(
     when (b) {
         AirBand.Good -> R.string.air_good

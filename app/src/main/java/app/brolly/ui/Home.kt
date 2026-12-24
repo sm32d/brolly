@@ -385,33 +385,38 @@ private fun Info(
         Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$tempShown°",
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 86.sp),
+                // Cap the hero numeral at 1.3x font scale so the stack beside it stays on screen,
+                // and hold a minimum width so the divider does not jump between 8° and 28°.
+                style = MaterialTheme.typography.displayLarge.let { s ->
+                    val fs = LocalDensity.current.fontScale
+                    val k = if (fs > 1.3f) 1.3f / fs else 1f
+                    s.copy(fontSize = 80.sp * k, lineHeight = 86.sp * k)
+                },
                 color = OnScene,
-                modifier = Modifier.semantics { contentDescription = tempDesc },
+                modifier = Modifier.widthIn(min = 112.dp).semantics { contentDescription = tempDesc },
             )
             val today = w.todayRange?.takeIf { it.isToday(now, w.zone) }
                 ?: w.days.firstOrNull { it.isToday(now, w.zone) }
-            if (today != null || w.feelsLikeC != null) {
-                Spacer(Modifier.padding(horizontal = 14.dp).width(1.dp).height(50.dp).drawBehind {
-                    drawRect(OnSceneSoft.copy(alpha = .28f))
-                })
-                Column {
-                    w.feelsLikeC?.let {
-                        Text("Feels like ${Fmt.tempInt(it)}", style = MaterialTheme.typography.bodyMedium, color = OnScene)
-                    }
-                    if (today != null) Text(
-                        "High ${Fmt.tempInt(today.highC)} / Low ${Fmt.tempInt(today.lowC)}",
-                        style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
-                    )
+            Spacer(Modifier.padding(horizontal = 14.dp).width(1.dp).height(56.dp).drawBehind {
+                drawRect(OnSceneSoft.copy(alpha = .28f))
+            })
+            Column {
+                Text(stringResource(skyWordRes(w.sky)), style = MaterialTheme.typography.bodyMedium, color = OnScene)
+                w.feelsLikeC?.let {
+                    Text("Feels like ${Fmt.tempInt(it)}", style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
                 }
+                if (today != null) Text(
+                    "High ${Fmt.tempInt(today.highC)} / Low ${Fmt.tempInt(today.lowC)}",
+                    style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
+                )
             }
         }
         HomeForecast(w, now)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) {
-                Chip(stringResource(R.string.chip_air, air.scale, air.value) +
-                    if (air.value > 100) " · " + ageText(ctx, ((now - air.observedAtMs) / 60000).toInt()) else "", urgent = air.value > 100) { onReadings("air") }
+                // No age in the pill: it pushed Rain onto its own row, and the age is in the readings.
+                Chip(stringResource(R.string.chip_air, air.scale, air.value), urgent = air.value > 100) { onReadings("air") }
             }
             w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) { onReadings("uv") } }
             if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH))) { onReadings("rain") }
@@ -442,17 +447,23 @@ private fun SourceSummary(w: PlaceWeather, now: Long, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BoxWithConstraints(Modifier.weight(1f)) {
-            val stack = maxWidth < 300.dp * LocalDensity.current.fontScale ||
-                listOfNotNull(temp, rain).any { it.freshness(now) in listOf(Freshness.Delayed, Freshness.Stale) }
-            if (stack) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CompactSource(R.string.label_temp, temp, now, Modifier.fillMaxWidth())
-                    CompactSource(R.string.label_rain, rain, now, Modifier.fillMaxWidth())
+            val stale = listOfNotNull(temp, rain).any { it.freshness(now) in listOf(Freshness.Delayed, Freshness.Stale) }
+            // One provider behind both numbers is one source line, not the same name twice.
+            val sameSource = !stale && temp != null && rain != null &&
+                temp.modelled == rain.modelled && temp.station == rain.station && temp.source == rain.source
+            val stack = maxWidth < 300.dp * LocalDensity.current.fontScale || stale
+            when {
+                sameSource -> CompactSource(
+                    stringResource(R.string.label_temp) + " · " + stringResource(R.string.label_rain),
+                    temp, now, Modifier.fillMaxWidth(),
+                )
+                stack -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CompactSource(stringResource(R.string.label_temp), temp, now, Modifier.fillMaxWidth())
+                    CompactSource(stringResource(R.string.label_rain), rain, now, Modifier.fillMaxWidth())
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CompactSource(R.string.label_temp, temp, now, Modifier.weight(1f))
-                    CompactSource(R.string.label_rain, rain, now, Modifier.weight(1f))
+                else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CompactSource(stringResource(R.string.label_temp), temp, now, Modifier.weight(1f))
+                    CompactSource(stringResource(R.string.label_rain), rain, now, Modifier.weight(1f))
                 }
             }
         }
@@ -461,7 +472,7 @@ private fun SourceSummary(w: PlaceWeather, now: Long, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CompactSource(label: Int, reading: Reading?, now: Long, modifier: Modifier) {
+private fun CompactSource(label: String, reading: Reading?, now: Long, modifier: Modifier) {
     val freshness = reading?.freshness(now)
     val name = when {
         reading == null -> "Unavailable"
@@ -471,7 +482,7 @@ private fun CompactSource(label: Int, reading: Reading?, now: Long, modifier: Mo
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (freshness != null) FreshnessLine(freshness, OnScene, Modifier.padding(end = 5.dp), height = 16.dp)
         val style = MaterialTheme.typography.labelMedium
-        Text("${stringResource(label)} · ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
+        Text("$label · ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
         Text(name, Modifier.weight(1f, fill = false), style = style, color = OnSceneSoft,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (reading != null && (freshness == Freshness.Delayed || freshness == Freshness.Stale)) {
@@ -504,11 +515,21 @@ private fun Chip(text: String, urgent: Boolean = false, onClick: () -> Unit) {
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = if (urgent) Coral else Color(0xFF05060F).copy(alpha = 0.34f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+            // Tonal, not solid coral: coral is for things you can press, and a filled pill
+            // out-shouted the temperature. The dot carries the urgency.
+            color = if (urgent) Color(0xFF3A1E14).copy(alpha = 0.88f) else Color(0xFF05060F).copy(alpha = 0.34f),
+            border = BorderStroke(1.dp, if (urgent) Coral.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.22f)),
         ) {
-            Text(text, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                style = MaterialTheme.typography.labelLarge, color = if (urgent) Ink else OnScene)
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (urgent) Box(
+                    Modifier.padding(end = 7.dp).size(7.dp).clip(CircleShape).background(Color(0xFFFF8A66)),
+                )
+                Text(text, style = MaterialTheme.typography.labelLarge,
+                    color = if (urgent) Color(0xFFFFB59D) else OnScene)
+            }
         }
     }
 }

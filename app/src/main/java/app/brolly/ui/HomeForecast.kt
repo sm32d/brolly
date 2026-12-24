@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -68,9 +69,17 @@ private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
                 else -> label == R.string.outlook_morning || label == R.string.outlook_afternoon ||
                     label == R.string.outlook_tomorrow_morning || label == R.string.outlook_tomorrow_afternoon
             }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            val active = now in period.startMs until period.endMs
+            Column(
+                Modifier.weight(1f).heightIn(min = 104.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (active) OnScene.copy(alpha = .08f) else Color.Transparent)
+                    .padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 val name = stringResource(label).removePrefix("This ").replaceFirstChar { it.uppercase() }
-                Text(name, style = MaterialTheme.typography.labelMedium, color = Soft, textAlign = TextAlign.Center)
+                Text(name, style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
+                    color = if (active) OnScene else Soft, textAlign = TextAlign.Center)
                 Box(Modifier.padding(vertical = 8.dp).size(32.dp)) {
                     Singapore.skyFromForecast(period.text)?.let { SkyGlyph(it, day, size = 32.dp) }
                 }
@@ -90,7 +99,7 @@ private fun ForecastToggle(hourly: Boolean, onChange: (Boolean) -> Unit) {
             Text(if (isHour) "Hourly" else "Regional",
                 Modifier.clip(CircleShape).background(OnScene.copy(alpha = if (selected) .24f else 0f))
                     .selectable(selected, role = Role.Tab) { onChange(isHour) }
-                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                    .padding(horizontal = 13.dp, vertical = 13.dp),
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
                 color = if (selected) OnScene else Soft)
         }
@@ -124,9 +133,16 @@ private fun HourlyStrip(hours: List<HourPoint>, zone: String?) {
                 },
         ) {
             itemsIndexed(hours, key = { index, h -> if (index == 0) -1L else h.timeMs }) { index, hour ->
-                Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.width(width).clip(RoundedCornerShape(16.dp))
+                        .background(if (index == 0) OnScene.copy(alpha = .08f) else Color.Transparent)
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Text(if (index == 0) stringResource(R.string.sheet_now) else clock(ctx, zone, hour.timeMs),
-                        style = MaterialTheme.typography.labelMedium, color = Soft)
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium),
+                        color = if (index == 0) OnScene else Soft)
                     SkyGlyph(hour.sky, hour.isDay, Modifier.padding(vertical = 8.dp), 32.dp)
                     Text(Fmt.tempInt(hour.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
                     Text(hour.rainChance?.let { "$it%" } ?: "–", style = MaterialTheme.typography.labelMedium, color = RainBlue)
@@ -151,7 +167,10 @@ internal fun PlaceWeather.homeHours(now: Long): List<HourPoint> {
 
 internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<OutlookPeriod>, hours: List<HourPoint>): Pair<String, String> {
     val rain = w.readings.firstOrNull { it.kind == "rain" }
-    if (w.active("rain", now) && w.rainMmH >= .1 && w.sky != Sky.Snow) {
+    if (w.active("rain", now) && w.rainMmH >= .1 && w.sky == Sky.Snow) {
+        return "Snowing now" to if (rain?.modelled == true) "Snow forecast now." else "Snow is falling now."
+    }
+    if (w.active("rain", now) && w.rainMmH >= .1) {
         val detail = if (rain?.freshness(now) == Freshness.Delayed)
             c.getString(R.string.rain_observed, ageText(c, rain.ageMinutes(now)))
         else if (rain?.modelled == true) "Rain forecast now." else "Raining now."
@@ -174,7 +193,13 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
     if (wet != null) {
         val whenText = if (wet.timeMs == now) "this hour" else "around " + clock(c, w.zone, wet.timeMs)
         val kind = if (wet.sky == Sky.Snow) "Snow" else "Rain"
-        return (if (likely != null) "Take a brolly" else "Consider a brolly") to
+        val title = when {
+            wet.sky == Sky.Snow && likely != null -> "Snow on the way"
+            wet.sky == Sky.Snow -> "Snow possible"
+            likely != null -> "Take a brolly"
+            else -> "Consider a brolly"
+        }
+        return title to
             kind + (if (likely != null) " likely " else " possible ") + whenText + "."
     }
     if (hours.size < 6 || hours.any { it.rainChance == null })

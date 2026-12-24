@@ -75,6 +75,14 @@ class WeatherTest {
         assertEquals((1..24).toList(), w.homeHours(now + 3600000L).map { it.rainChance })
     }
 
+    @Test fun snowAdviceDoesNotSayBrolly() {
+        // Falling now, and forecast later: neither is umbrella weather.
+        assertEquals("Snowing now", advice(context, weather, now, emptyList(), emptyList()).first)
+        val later = weather.copy(sky = Sky.Clear, rainMmH = 0.0)
+        val hours = listOf(HourPoint(now + 3600000L, 0.0, 1.0, Sky.Snow, true, rainChance = 80))
+        assertEquals("Snow on the way", advice(context, later, now, emptyList(), hours).first)
+    }
+
     @Test fun futureOnly() {
         val result = sample("")
         assertEquals("Asia/Kolkata", result.zone)

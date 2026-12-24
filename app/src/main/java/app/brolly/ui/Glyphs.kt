@@ -107,10 +107,13 @@ fun FreshnessLine(freshness: Freshness, color: Color, modifier: Modifier = Modif
         val x = size.width / 2
         val w = 2.2.dp.toPx()
         when (freshness) {
-            Freshness.Live, Freshness.Delayed -> drawLine(color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
+            Freshness.Live -> drawLine(color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
+            // Delayed keeps the solid form but turns amber, so a stale station is scannable;
+            // the age beside it still says how late, so colour never carries it alone.
+            Freshness.Delayed -> drawLine(Color(0xFFFFB84D), Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
             Freshness.Model -> drawLine(
                 color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Butt,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())),
             )
             Freshness.Stale -> drawLine(color, Offset(x, size.height * 0.5f), Offset(x, size.height), w, StrokeCap.Round)
         }
