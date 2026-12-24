@@ -31,12 +31,14 @@ object OpenMeteo {
         /** Next rain that has not started yet; unlike minutesToRain it never reports 0 for rain the model says is falling now. */
         val minutesToUpcomingRain: Int? = null,
         val days: List<DayPoint> = emptyList(),
+        val feelsLikeC: Double? = null,
+        val currentChance: Int? = null,
     )
 
     suspend fun forecast(p: Place, nowMs: Long): Forecast {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}" +
-            "&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index" +
-            "&hourly=temperature_2m,precipitation,weather_code,is_day" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index" +
+            "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day" +
             "&minutely_15=precipitation,weather_code&forecast_minutely_15=8" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
             "&forecast_days=7&timezone=auto&timeformat=unixtime"
@@ -53,6 +55,8 @@ object OpenMeteo {
         val h = root["hourly"]!!.jsonObject
         val times = h.longs("time")
         val temps = h.doubles("temperature_2m")
+        val chances = h["precipitation_probability"] as? JsonArray
+        fun chance(i: Int) = chances?.getOrNull(i)?.jsonPrimitive?.intOrNull?.takeIf { it in 0..100 }
         val rain = h["precipitation"] as? JsonArray
         val codes = h.doubles("weather_code")
         val days = h.doubles("is_day")
@@ -64,7 +68,8 @@ object OpenMeteo {
             // Open-Meteo's hourly precipitation is the sum of the PRECEDING hour, so the rain that falls
             // during the hour starting at this time is the next entry.
             val ahead = rain?.getOrNull(i + 1)?.jsonPrimitive?.doubleOrNull
-            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead ?: 0.0, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5, rainKnown = ahead != null)
+            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead ?: 0.0, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5,
+                rainKnown = ahead != null, rainChance = chance(i + 1))
         }
 
         val interval = cur["interval"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 900
@@ -100,6 +105,8 @@ object OpenMeteo {
 
         return Forecast(
             days = daily,
+            feelsLikeC = cur["apparent_temperature"]?.jsonPrimitive?.doubleOrNull,
+            currentChance = chance(times.indexOfFirst { it * 1000 > nowMs }),
             tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: error("Missing temperature"),
             humidity = cur["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
             rainMmH = rainNow,

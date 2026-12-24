@@ -4,7 +4,6 @@ import app.brolly.data.SearchPhase
 import app.brolly.data.SearchState
 
 import app.brolly.data.active
-import app.brolly.data.futureHours
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,7 +65,6 @@ import app.brolly.data.DayPoint
 import app.brolly.data.Sky
 import app.brolly.data.Freshness
 import app.brolly.data.band
-import app.brolly.data.HourPoint
 import app.brolly.data.Place
 import app.brolly.data.PlaceWeather
 import app.brolly.data.Reading
@@ -81,9 +78,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import kotlin.math.roundToInt
 
 internal val Soft = Color(0xFFC3CBE0)
@@ -139,46 +134,6 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
                     .semantics { contentDescription = shareLabel },
                 contentAlignment = Alignment.Center,
             ) { GlyphIcon(Glyph.Share, OnScene, size = 24.dp) }
-        }
-    }
-    if (weather.hours.isNotEmpty()) item(key = "d-hours") {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-            SectionTitle(stringResource(R.string.sheet_next_24),
-                if (weather.zone == null) "UTC · Open-Meteo" else stringResource(R.string.local_hours))
-            Spacer(Modifier.size(14.dp))
-            HourStrip(weather)
-        }
-    }
-    val outlook = weather.outlook.filter { it.endMs > System.currentTimeMillis() }
-    if (outlook.isNotEmpty()) item(key = "d-outlook") {
-        Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
-            SectionTitle(stringResource(R.string.regional_outlook), "NEA")
-            Spacer(Modifier.size(8.dp))
-            val zone = java.time.ZoneId.of("Asia/Singapore")
-            outlook.take(4).forEach { p ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    val hour = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour
-                    // a stretch that began earlier today is named for today, one that starts tomorrow says so
-                    val tomorrow = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).toLocalDate() > java.time.Instant.now().atZone(zone).toLocalDate()
-                    // midnight to 6 am is the small hours, not "night": NEA's own periods start at 0:00
-                    val part = if (hour in 5..11) 0 else if (hour in 12..17) 1 else if (hour in 0..4) 3 else 2
-                    Text(
-                        stringResource(
-                            if (part == 3) R.string.outlook_overnight
-                            else if (tomorrow) intArrayOf(R.string.outlook_tomorrow_morning, R.string.outlook_tomorrow_afternoon, R.string.outlook_tomorrow_night)[part]
-                            else intArrayOf(R.string.outlook_morning, R.string.outlook_afternoon, R.string.outlook_night)[part],
-                        ),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Soft,
-                    )
-                    Text(
-                        p.text.replace(" (Day)", "").replace(" (Night)", ""),
-                        Modifier.weight(1.1f), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.labelLarge,
-                        color = if (p.wet) RainBlue else OnScene,
-                    )
-                }
-            }
         }
     }
     // Daily forecast: tomorrow onwards. NEA's own outlook in Singapore, a forecast model elsewhere.
@@ -462,50 +417,6 @@ private fun ShownTag(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-private class Slot(val label: String?, val h: HourPoint)
-
-/** Hours as columns on the sky: "Now" is the same measured value as the hero, then the model's forecast. */
-@Composable
-private fun HourStrip(weather: PlaceWeather) {
-    val now = rememberNow()
-    val ctx = LocalContext.current
-    val fmt = android.text.format.DateFormat.getTimeFormat(ctx).apply {
-        timeZone = TimeZone.getTimeZone(java.time.ZoneId.of(weather.zone ?: "UTC"))
-    }
-    val nowLabel = if (now - weather.fetchedAtMs >= 3600000L) "Saved" else stringResource(R.string.sheet_now)
-    val slots = listOf(Slot(nowLabel, HourPoint(weather.fetchedAtMs, weather.tempC, weather.rainMmH, weather.sky, weather.isDay))) +
-        weather.futureHours(now).map { Slot(null, it) }
-    val complete = slots.size == 25 && slots.drop(1).all { it.h.rainKnown }
-    val plot = slots.any { it.h.rainMm > 0.0 && (it.label == null || weather.active("rain", now)) }
-    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(slots, key = { if (it.label != null) -1L else it.h.timeMs }) { s ->
-            val h = s.h
-            val isNow = s.label != null
-            val rainy = h.rainMm > 0.0 && (!isNow || weather.active("rain", now))
-            Row {
-                Column(Modifier.width((58 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        s.label ?: fmt.format(Date(h.timeMs)).lowercase(),
-                        style = if (isNow) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-                        color = if (isNow) OnScene else Soft,
-                    )
-                    SkyGlyph(h.sky, h.isDay, Modifier.padding(vertical = 6.dp), 34.dp)
-                    Text(Fmt.tempInt(h.tempC), style = MaterialTheme.typography.titleMedium, color = OnScene)
-                    if (plot) Box(Modifier.padding(top = 10.dp).height(22.dp), contentAlignment = Alignment.BottomCenter) {
-                        val bar = if (rainy) (4f + 18f * (h.rainMm.toFloat() / 4f).coerceAtMost(1f)).dp else 2.dp
-                        Box(Modifier.width(8.dp).height(bar).clip(RoundedCornerShape(4.dp)).background(if (rainy) RainBlue else Hair))
-                    }
-                    if (plot) Text(if (rainy) Fmt.rain(h.rainMm) else if (!isNow && !h.rainKnown) "N/A" else " ", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, color = RainBlue)
-                }
-                if (isNow) Box(Modifier.padding(horizontal = 4.dp, vertical = 10.dp).width(1.dp).height(if (plot) 106.dp else 78.dp).background(Hair))
-            }
-        }
-    }
-    if (!plot || !complete) Text(
-        stringResource(if (complete) R.string.dry_hours else R.string.missing_hours),
-        Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
-        style = MaterialTheme.typography.bodyMedium, color = Soft)
-}
 // ---------------------------------------------------------------------------------------
 
 /**

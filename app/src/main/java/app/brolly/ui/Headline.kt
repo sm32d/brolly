@@ -1,6 +1,7 @@
 package app.brolly.ui
 
 import app.brolly.data.active
+import app.brolly.data.hasFreshNowcast
 import app.brolly.data.Freshness
 import app.brolly.data.Reading
 import android.content.Context
@@ -18,7 +19,7 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
     val minutes = w.minutesToRain?.minus(elapsed.toInt())
     val currentPrecip = w.active("rain", now)
     val gauge = w.readings.firstOrNull { it.kind == "rain" }
-    val forecast = w.nowcastText?.takeIf { now < w.nowcastEnd }
+    val forecast = w.nowcastText?.takeIf { w.hasFreshNowcast(now) }
     val first = when {
         elapsed >= 60 -> "Last update " + ageText(c, elapsed.toInt()) + "."
         gauge != null && gauge.freshness(now) == Freshness.Delayed && w.rainMmH >= 0.1 ->
@@ -35,7 +36,7 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
             }
             forecast.substringBefore(" (") + " until " + fmt.format(java.util.Date(w.nowcastEnd)) + "."
         }
-        !currentPrecip || w.neaTiming || (minutes != null && minutes <= 0) -> "Rain update unavailable."
+        !currentPrecip || w.hasFreshNowcast(now) || (minutes != null && minutes <= 0) -> "Rain update unavailable."
         minutes != null && w.snowNext -> if (minutes < 120) "Snow in about " + roundTo15(minutes) + " min."
             else "Snow in about " + (minutes + 30) / 60 + " h."
         minutes != null && minutes < 120 -> c.getString(R.string.rain_in_min, roundTo15(minutes))

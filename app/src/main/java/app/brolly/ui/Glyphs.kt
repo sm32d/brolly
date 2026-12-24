@@ -21,7 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin }
+enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin, Umbrella }
 
 /** One stroke weight, round caps, drawn not imported: every icon in Brolly is authored here. */
 @Composable
@@ -76,6 +76,13 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: D
             Glyph.Search -> {
                 drawCircle(color, s * 0.26f, o(0.44f, 0.44f), style = st)
                 drawLine(color, o(0.64f, 0.64f), o(0.8f, 0.8f), st.width, StrokeCap.Round)
+            }
+            Glyph.Umbrella -> {
+                drawArc(color, 180f, 180f, false, o(.07f, .16f), Size(.86f * s, .74f * s), style = st)
+                drawLine(color, o(.07f, .53f), o(.93f, .53f), st.width, StrokeCap.Round)
+                drawLine(color, o(.5f, .07f), o(.5f, .16f), st.width, StrokeCap.Round)
+                drawLine(color, o(.5f, .53f), o(.5f, .81f), st.width)
+                drawArc(color, 0f, 180f, false, o(.28f, .70f), Size(.22f * s, .22f * s), style = st)
             }
             Glyph.Pin -> {
                 val pin = Path().apply {

@@ -158,9 +158,6 @@ class Repository(
             else -> forecastSky
         }
 
-        // Only reuse unexpired periods belonging to this location.
-        val outlook = sg?.periods?.takeIf { it.isNotEmpty() }
-            ?: previous?.outlook?.filter { it.endMs > now }.orEmpty()
         val nea = sg?.sky != null
 
         val w = PlaceWeather(
@@ -186,7 +183,10 @@ class Repository(
             hours = om.hours,
             readings = readings,
             rainSource = rainRead?.station,
-            outlook = if (sg != null) outlook else emptyList(),
+            outlook = sg?.periods.orEmpty(),
+            neaUpdatedMs = sg?.updatedMs ?: 0,
+            feelsLikeC = om.feelsLikeC,
+            currentChance = om.currentChance,
             neaTiming = nea,
             todayRange = om.days.firstOrNull { it.isToday(now, om.zone) }
                 ?: cached(p)?.todayRange?.takeIf { it.isToday(now, om.zone) },

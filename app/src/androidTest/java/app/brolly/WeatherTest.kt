@@ -3,6 +3,8 @@ package app.brolly
 import androidx.test.platform.app.InstrumentationRegistry
 import app.brolly.data.*
 import app.brolly.ui.headline
+import app.brolly.ui.homeHours
+import app.brolly.ui.advice
 import app.brolly.ui.ageLabel
 import app.brolly.ui.freshSample
 import app.brolly.ui.scene.Skylines
@@ -28,6 +30,49 @@ class WeatherTest {
         assertEquals(1.0, sample(",\"interval\":3600").rainMmH, 0.001)
         assertEquals(4.0, sample("").rainMmH, 0.001)
         assertEquals(Sky.Snow, sample("").sky)
+    }
+
+    @Test fun chanceBelongsToPrecedingHourAndMissingIsUnknown() {
+        val parsed = OpenMeteo.parse(
+            """{"current":{"temperature_2m":21,"apparent_temperature":23.5},
+                "hourly":{"time":[3600,7200,10800,14400],"precipitation_probability":[99,0,75,null]}}""", now)
+        assertEquals(23.5, parsed.feelsLikeC!!, .001)
+        val w = weather.copy(hours = parsed.hours, currentChance = parsed.currentChance)
+        assertEquals(listOf(0, 75, null, null), w.homeHours(now).map { it.rainChance })
+        assertEquals(75, w.homeHours(now + 3600000).first().rainChance)
+    }
+
+    @Test fun regionalAdviceExpiresEvenWhileHomeIsOpen() {
+        val period = OutlookPeriod(now, now + 7200000, "Thundery Showers", true)
+        val w = weather.copy(neaTiming = true, neaUpdatedMs = now, nowcastEnd = period.endMs,
+            rainMmH = 0.0, outlook = listOf(period), hours = sample("").hours, currentChance = 85)
+        val boundary = now + 1800000
+        assertEquals(listOf(period), w.regionalPeriods(boundary))
+        assertTrue(advice(context, w, boundary, w.regionalPeriods(boundary), emptyList()).second.contains("Thundery"))
+        assertTrue(w.regionalPeriods(boundary + 1).isEmpty())
+        assertTrue(advice(context, w, boundary + 1, emptyList(), w.homeHours(boundary + 1)).second.contains("this hour"))
+    }
+
+    @Test fun forecastFailureKeepsIndependentStationChoices() = runBlocking {
+        val time = System.currentTimeMillis()
+        val t = rain.copy(kind = "temp", value = 28.0, observedAtMs = time)
+        val r = rain.copy(observedAtMs = time)
+        val local = Singapore.Result(listOf(t, r, t.copy(station = "A"), r.copy(station = "B")),
+            t, r, null, null, null, null, null, 0)
+        val repo = Repository(context, context.cacheDir, forecast = { _, _ -> sample("") },
+            singapore = { local }, airQuality = { null })
+        val result = repo.refresh(here.copy(pinned = mapOf("temp" to "A", "rain" to "B")))
+        assertEquals("A", result.tempSource)
+        assertEquals("B", result.rainSource)
+        assertTrue(result.regionalPeriods(time).isEmpty())
+        assertTrue(result.hours.isNotEmpty())
+    }
+
+    @Test fun homeShowsCurrentHourAndNext23WithRollover() {
+        val hours = (1..30).map { HourPoint(now + it * 3600000L, 25.0, 0.0, Sky.Clear, true, rainChance = it) }
+        val w = weather.copy(hours = hours, currentChance = 0)
+        assertEquals((0..23).toList(), w.homeHours(now).map { it.rainChance })
+        assertEquals((1..24).toList(), w.homeHours(now + 3600000L).map { it.rainChance })
     }
 
     @Test fun futureOnly() {
@@ -136,7 +181,7 @@ class WeatherTest {
         val t = rain.copy(kind = "temp", unit = "°C", value = 29.0, observedAtMs = instant)
         val pinned = t.copy(station = "Far", value = 26.0)
         val local = Singapore.Result(listOf(t, pinned, rain), t, rain, null, null,
-            null, Sky.Thunder, "Thundery showers", instant + 3600000)
+            null, Sky.Thunder, "Thundery showers", instant + 3600000, updatedMs = instant)
         val repo = Repository(context, context.cacheDir, forecast = { _, _ -> error("Offline") },
             singapore = { local }, airQuality = { null })
         val result = repo.refresh(here.copy(pinned = mapOf("temp" to "Far")))

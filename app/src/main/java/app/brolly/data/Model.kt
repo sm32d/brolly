@@ -55,6 +55,7 @@ data class HourPoint(
     val sky: Sky,
     val isDay: Boolean,
     val rainKnown: Boolean = false,
+    val rainChance: Int? = null,
 )
 
 /** One day of the daily forecast. dayStartMs is local midnight; offsetS is that place's UTC offset, so the day name is the place's own. */
@@ -112,6 +113,9 @@ data class PlaceWeather(
     val outlook: List<OutlookPeriod> = emptyList(),
     /** True when rain timing comes from NEA, not from the global model. */
     val neaTiming: Boolean = false,
+    val neaUpdatedMs: Long = 0,
+    val feelsLikeC: Double? = null,
+    val currentChance: Int? = null,
     val days: List<DayPoint> = emptyList(),
 )
 
@@ -158,3 +162,9 @@ fun DayPoint.isToday(now: Long, zone: String?): Boolean {
     return java.time.Instant.ofEpochMilli(dayStartMs).atZone(local).toLocalDate() ==
         java.time.Instant.ofEpochMilli(now).atZone(local).toLocalDate()
 }
+
+fun PlaceWeather.hasFreshNowcast(now: Long) =
+    neaTiming && now < nowcastEnd && neaUpdatedMs > 0 && now - neaUpdatedMs <= 30 * 60_000L
+
+fun PlaceWeather.regionalPeriods(now: Long) =
+    if (hasFreshNowcast(now)) outlook.filter { it.endMs > now }.take(4) else emptyList()

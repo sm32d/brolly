@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.brolly.R
 import app.brolly.data.Freshness
+import app.brolly.data.Reading
 import app.brolly.data.Place
 import app.brolly.data.PlaceWeather
 import app.brolly.data.Sky
@@ -237,8 +238,8 @@ private fun PlacePage(
         val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         val infoHeight = remember(place.id) { androidx.compose.runtime.mutableIntStateOf(0) }
-        val gap = with(LocalDensity.current) { 16.dp.toPx() }
-        val skySpace = (viewportHeight * 0.4f).coerceAtMost(240.dp)
+        val gap = with(LocalDensity.current) { 8.dp.toPx() }
+        val skySpace = (viewportHeight * 0.26f).coerceAtMost(250.dp)
         val skySpacePx = with(LocalDensity.current) { skySpace.toPx() }
         // 0 at rest, 1 once the panel has fully covered the hero
         val depth by remember(heightPx) {
@@ -322,7 +323,8 @@ private fun PlacePage(
                             onDetails = { scope.launch { moveTo(1) } },
                             modifier = Modifier.align(Alignment.BottomStart)
                                 .padding(top = skySpace)
-                                .onSizeChanged { infoHeight.intValue = it.height },
+                                .onSizeChanged { infoHeight.intValue = it.height }
+                                .heightIn(min = viewportHeight * .62f),
                         )
                     }
                 }
@@ -362,8 +364,6 @@ private fun Info(
     val tempShown = Fmt.temp(w.tempC).roundToInt()
     val tempDesc = stringResource(if (app.brolly.data.UserSettings.prefs.temp == app.brolly.data.TempUnit.F) R.string.temp_desc_f else R.string.temp_desc, tempShown)
     val air = w.air?.takeIf { w.active("air", now) }
-    val ageMin = ((now - w.tempObservedAtMs) / 60_000L).toInt().coerceAtLeast(0)
-    val fresh = w.readings.firstOrNull { it.kind == "temp" }?.freshness(now) ?: Freshness.Stale
 
     Column(
         modifier
@@ -382,36 +382,33 @@ private fun Info(
                 .ifEmpty { if (place.id == app.brolly.data.Locator.HERE_ID) stringResource(R.string.here_label) else "" }
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(Modifier, verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "$tempShown",
-                // large system font scales must not push the hints off-screen: cap the hero numeral at 1.3x
-                style = MaterialTheme.typography.displayLarge.let { s ->
-                    val fs = LocalDensity.current.fontScale
-                    if (fs > 1.3f) s.copy(fontSize = s.fontSize * (1.3f / fs), lineHeight = s.lineHeight * (1.3f / fs)) else s
-                },
+                "$tempShown°",
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 86.sp),
                 color = OnScene,
                 modifier = Modifier.semantics { contentDescription = tempDesc },
             )
-            Text("°", fontSize = 40.sp, fontWeight = FontWeight.Light, color = OnScene, modifier = Modifier.padding(top = 10.dp))
+            val today = w.todayRange?.takeIf { it.isToday(now, w.zone) }
+                ?: w.days.firstOrNull { it.isToday(now, w.zone) }
+            if (today != null || w.feelsLikeC != null) {
+                Spacer(Modifier.padding(horizontal = 14.dp).width(1.dp).height(50.dp).drawBehind {
+                    drawRect(OnSceneSoft.copy(alpha = .28f))
+                })
+                Column {
+                    w.feelsLikeC?.let {
+                        Text("Feels like ${Fmt.tempInt(it)}", style = MaterialTheme.typography.bodyMedium, color = OnScene)
+                    }
+                    if (today != null) Text(
+                        "High ${Fmt.tempInt(today.highC)} / Low ${Fmt.tempInt(today.lowC)}",
+                        style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
+                    )
+                }
+            }
         }
-        val today = w.todayRange?.takeIf { it.isToday(now, w.zone) }
-            ?: w.days.firstOrNull { it.isToday(now, w.zone) }
-        if (today != null) {
-            Text(
-                stringResource(R.string.today_range, Fmt.tempInt(today.highC), Fmt.tempInt(today.lowC)),
-                Modifier.padding(bottom = 12.dp, end = 24.dp),
-                style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
-            )
-        }
-        Text(
-            headline(ctx, w, now),
-            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-            color = OnScene, modifier = Modifier.padding(end = 24.dp),
-        )
-        Spacer(Modifier.height(6.dp))
+        HomeForecast(w, now)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.padding(end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) {
                 Chip(stringResource(R.string.chip_air, air.scale, air.value) +
                     if (air.value > 100) " · " + ageText(ctx, ((now - air.observedAtMs) / 60000).toInt()) else "", urgent = air.value > 100) { onReadings("air") }
@@ -419,29 +416,10 @@ private fun Info(
             w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) { onReadings("uv") } }
             if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH))) { onReadings("rain") }
         }
-        Spacer(Modifier.height(4.dp))
-        // The source line is the way into the readings: tap it and the legend for its bar is right there.
-        // Each source gets its own line with its own age, so "Temp" and "Rain" are never mixed up
-        // and an age never wraps away from its station.
-        val rainRead = w.readings.firstOrNull { it.kind == "rain" }?.takeIf {
-            it.freshness(now) == Freshness.Delayed || it.modelled != w.tempModelled ||
-                it.station != w.tempSource || it.observedAtMs != w.tempObservedAtMs
-        }
-        Row(
-            Modifier.padding(end = 24.dp).clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = { onReadings(null) })
-                .heightIn(min = 48.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f, fill = false)) {
-                if (w.tempModelled) SourceLine(fresh, null, stringResource(R.string.model_source), ageText(ctx, ageMin))
-                else SourceLine(fresh, if (rainRead != null) stringResource(R.string.label_temp) else null, w.tempSource, ageText(ctx, ageMin))
-                if (rainRead != null) SourceLine(rainRead.freshness(now), stringResource(R.string.label_rain),
-                    if (rainRead.modelled) rainRead.source else rainRead.station, rainRead.ageLabel(ctx, now))
-            }
-            GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
-        }
-        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        SourceSummary(w, now) { onReadings(null) }
+        // Leave spare height above navigation, keeping readings grouped with their sources.
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
             }
@@ -453,16 +431,52 @@ private fun Info(
     }
 }
 
-/** One source: freshness bar, optional kind label, station (ellipsised) and age (never wrapped away). */
 @Composable
-private fun SourceLine(fresh: Freshness, label: String?, station: String, age: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
-        FreshnessLine(fresh, OnScene, height = 18.dp)
-        Spacer(Modifier.size(8.dp))
+private fun SourceSummary(w: PlaceWeather, now: Long, onClick: () -> Unit) {
+    val temp = w.readings.firstOrNull { it.kind == "temp" }
+    val rain = w.readings.firstOrNull { it.kind == "rain" }
+    Row(
+        Modifier.fillMaxWidth().padding(end = 24.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = onClick)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val stack = maxWidth < 300.dp * LocalDensity.current.fontScale ||
+                listOfNotNull(temp, rain).any { it.freshness(now) in listOf(Freshness.Delayed, Freshness.Stale) }
+            if (stack) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CompactSource(R.string.label_temp, temp, now, Modifier.fillMaxWidth())
+                    CompactSource(R.string.label_rain, rain, now, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CompactSource(R.string.label_temp, temp, now, Modifier.weight(1f))
+                    CompactSource(R.string.label_rain, rain, now, Modifier.weight(1f))
+                }
+            }
+        }
+        GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
+    }
+}
+
+@Composable
+private fun CompactSource(label: Int, reading: Reading?, now: Long, modifier: Modifier) {
+    val freshness = reading?.freshness(now)
+    val name = when {
+        reading == null -> "Unavailable"
+        reading.modelled -> reading.source
+        else -> reading.station.removeSuffix(" Meteorological Station")
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (freshness != null) FreshnessLine(freshness, OnScene, Modifier.padding(end = 5.dp), height = 16.dp)
         val style = MaterialTheme.typography.labelMedium
-        if (label != null) Text("$label ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
-        Text(station, Modifier.weight(1f, fill = false), style = style, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(" · $age", style = style, color = OnSceneSoft, maxLines = 1, softWrap = false)
+        Text("${stringResource(label)} · ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
+        Text(name, Modifier.weight(1f, fill = false), style = style, color = OnSceneSoft,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (reading != null && (freshness == Freshness.Delayed || freshness == Freshness.Stale)) {
+            Text(" · " + reading.ageLabel(LocalContext.current, now), style = style, color = OnSceneSoft)
+        }
     }
 }
 

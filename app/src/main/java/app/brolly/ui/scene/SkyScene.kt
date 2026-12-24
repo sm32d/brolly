@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -109,31 +110,34 @@ fun SkyScene(
         val t = time.floatValue
         val w = size.width
         val h = size.height
-        drawRect(Brush.verticalGradient(listOf(top, mid, bottom), 0f, h * 0.78f))
+        val horizon = minOf(h * HORIZON, horizonLimit?.invoke() ?: h).coerceAtLeast(0f)
+        // Keep the sky animation in the visible part of the canvas as the hero contracts.
+        val skyHeight = (horizon / HORIZON).coerceIn(1f, h.coerceAtLeast(1f))
+        inset(0f, 0f, 0f, h - skyHeight) {
+            drawRect(Brush.verticalGradient(listOf(top, mid, bottom), 0f, skyHeight * 0.78f))
 
-        if (!isDay && sky != Sky.Rain && sky != Sky.Thunder) drawStars(t, shift)
-        if (sky == Sky.Clear || sky == Sky.PartlyCloudy || sky == Sky.Haze) {
-            if (isDay) drawSun(t, shift, sky, hazeLevel) else drawMoon(shift)
+            if (!isDay && sky != Sky.Rain && sky != Sky.Thunder) drawStars(t, shift)
+            if (sky == Sky.Clear || sky == Sky.PartlyCloudy || sky == Sky.Haze) {
+                if (isDay) drawSun(t, shift, sky, hazeLevel) else drawMoon(shift)
+            }
+
+            val cloudCount = when (sky) {
+                Sky.Clear -> 2; Sky.PartlyCloudy -> 5; Sky.Haze -> 3; Sky.Overcast -> 8
+                Sky.Drizzle -> 8; Sky.Rain -> 9; Sky.Thunder -> 9; Sky.Snow -> 8
+            }
+            drawClouds(t, shift, cloudCount, windKmh.toFloat(), cloud, shade, dense = sky in listOf(Sky.Rain, Sky.Thunder, Sky.Drizzle, Sky.Overcast, Sky.Snow))
+
+            when (sky) {
+                Sky.Rain, Sky.Thunder -> drawRain(t, rainMmH.toFloat(), windKmh.toFloat(), heavy = true)
+                Sky.Drizzle -> drawRain(t, 0.4f, windKmh.toFloat(), heavy = false)
+                Sky.Snow -> drawSnow(t, shift)
+                else -> {}
+            }
+            if (sky == Sky.Thunder) drawLightning(t)
+            if (hazeLevel > 0.02f) drawRect(Color(0xFFD9B77A).copy(alpha = (hazeLevel * 0.38f).coerceAtMost(0.5f)))
         }
-
-        val cloudCount = when (sky) {
-            Sky.Clear -> 2; Sky.PartlyCloudy -> 5; Sky.Haze -> 3; Sky.Overcast -> 8
-            Sky.Drizzle -> 8; Sky.Rain -> 9; Sky.Thunder -> 9; Sky.Snow -> 8
-        }
-        drawClouds(t, shift, cloudCount, windKmh.toFloat(), cloud, shade, dense = sky in listOf(Sky.Rain, Sky.Thunder, Sky.Drizzle, Sky.Overcast, Sky.Snow))
-
-        when (sky) {
-            Sky.Rain, Sky.Thunder -> drawRain(t, rainMmH.toFloat(), windKmh.toFloat(), heavy = true)
-            Sky.Drizzle -> drawRain(t, 0.4f, windKmh.toFloat(), heavy = false)
-            Sky.Snow -> drawSnow(t, shift)
-            else -> {}
-        }
-        if (sky == Sky.Thunder) drawLightning(t)
-        if (hazeLevel > 0.02f) drawRect(Color(0xFFD9B77A).copy(alpha = (hazeLevel * 0.38f).coerceAtMost(0.5f)))
-
         // The horizon sits above the place name so landmarks read in the open sky; below it the city is solid ground
         // that the reading scrim then settles into.
-        val horizon = minOf(h * HORIZON, horizonLimit?.invoke() ?: h).coerceAtLeast(0f)
         if (horizon > 0f) skyline.draw(this, Frame(size.width / 390f, horizon, shift, t, ground, ground2, lit = !isDay))
         drawRect(ground2, Offset(0f, horizon - 1f), Size(w, h - horizon + 1f))
         // reading scrim: text always sits on a dark, even ground

@@ -102,6 +102,9 @@ object Singapore {
             if ((failure as? HttpException)?.code != 429) break
             resumeAt.set(android.os.SystemClock.elapsedRealtime() + 1500L)
         }
+        if (path == "two-hr-forecast" || path == "twenty-four-hr-forecast") {
+            throw failure ?: IllegalStateException("Forecast unavailable")
+        }
         // still failing: an older snapshot, if we have one, rather than nothing
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched < STALE_OK_MS } }?.let { return it.body }
         throw failure ?: IllegalStateException("no data for $path")
@@ -138,6 +141,7 @@ object Singapore {
         val validUntil: Long,
         val periods: List<OutlookPeriod> = emptyList(),
         val days: List<DayPoint> = emptyList(),
+        val updatedMs: Long = 0,
     )
 
     private class Station(val id: String, val name: String, val lat: Double, val lon: Double)
@@ -204,6 +208,7 @@ object Singapore {
         var sky: Sky? = null
         var outlook: String? = null
         var validUntil = 0L
+        var updatedMs = 0L
         runCatching {
             val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
             val areas = root["area_metadata"]!!.jsonArray.map {
@@ -213,6 +218,8 @@ object Singapore {
             }
             val near = areas.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
             val item = root["items"]!!.jsonArray.last().jsonObject
+            val stamp = item["update_timestamp"] ?: item["updateTimestamp"] ?: item["timestamp"]!!
+            updatedMs = OffsetDateTime.parse(stamp.jsonPrimitive.content).toInstant().toEpochMilli()
             val text = item["forecasts"]!!.jsonArray
                 .map { it.jsonObject }
                 .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
@@ -220,7 +227,7 @@ object Singapore {
             val end = (item["valid_period"] ?: item["validPeriod"])?.jsonObject?.get("end")?.jsonPrimitive?.content
             validUntil = if (end != null) OffsetDateTime.parse(end).toInstant().toEpochMilli()
                 else OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).plusHours(2).toInstant().toEpochMilli()
-            if (text != null && validUntil > System.currentTimeMillis()) {
+            if (!text.isNullOrBlank() && validUntil > System.currentTimeMillis() && System.currentTimeMillis() - updatedMs <= 30 * 60_000L) {
                 outlook = text
                 sky = skyFromForecast(text)
             }
@@ -262,7 +269,7 @@ object Singapore {
             }
         }
 
-        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, validUntil, periods, days)
+        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, validUntil, periods, days, updatedMs)
     }
 
     // Rough centres of NEA's five forecast regions.
@@ -273,7 +280,7 @@ object Singapore {
 
     fun isWet(text: String): Boolean = text.lowercase().let { "shower" in it || "rain" in it || "thunder" in it }
 
-    private fun skyFromForecast(text: String): Sky? {
+    internal fun skyFromForecast(text: String): Sky? {
         val t = text.lowercase()
         return when {
             "thunder" in t -> Sky.Thunder
