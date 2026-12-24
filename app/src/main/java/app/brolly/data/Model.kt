@@ -49,6 +49,7 @@ data class HourPoint(
     val rainMm: Double,
     val sky: Sky,
     val isDay: Boolean,
+    val rainKnown: Boolean = false,
 )
 
 /** One day of the daily forecast. dayStartMs is local midnight; offsetS is that place's UTC offset, so the day name is the place's own. */
@@ -81,6 +82,7 @@ data class PlaceWeather(
     val nowcastEnd: Long = 0,
     val nowcastText: String? = null,
     val snowNext: Boolean = false,
+    val todayRange: DayPoint? = null,
     val neaDays: Boolean = false,
     val fetchedAtMs: Long,
     val tempC: Double,
@@ -145,3 +147,9 @@ fun PlaceWeather.active(kind: String, now: Long): Boolean =
     readings.firstOrNull { it.kind == kind }?.let { it.freshness(now) != Freshness.Stale } == true
 
 fun PlaceWeather.futureHours(now: Long) = hours.filter { it.timeMs > now }.take(24)
+
+fun DayPoint.isToday(now: Long, zone: String?): Boolean {
+    val local = zone?.let { java.time.ZoneId.of(it) } ?: java.time.ZoneOffset.ofTotalSeconds(offsetS)
+    return java.time.Instant.ofEpochMilli(dayStartMs).atZone(local).toLocalDate() ==
+        java.time.Instant.ofEpochMilli(now).atZone(local).toLocalDate()
+}

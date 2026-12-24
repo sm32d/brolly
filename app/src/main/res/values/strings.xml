@@ -144,7 +144,7 @@
     <string name="settings_motion">Motion</string>
     <string name="settings_motion_system">Follow system</string>
     <string name="settings_motion_calm">Calm</string>
-    <string name="settings_motion_note">Follow system stills the sky when Android\'s Remove animations is on. Calm always holds it still: no drifting clouds, rain, stars or blinking lights.</string>
+    <string name="settings_motion_note">Calm keeps the sky still and jumps directly between places and readings. Follow system uses your Android motion settings.</string>
     <string name="settings_about">About and data sources</string>
     <string name="about_openmeteo_name">Open-Meteo</string>
     <string name="about_openmeteo_body">Forecasts and the weather model for every place. Licensed CC BY 4.0.</string>
@@ -192,5 +192,11 @@
     <string name="sky_word_rain">Rain</string>
     <string name="sky_word_thunder">Thunderstorms</string>
     <string name="sky_word_snow">Snow</string>
+    <string name="today_range">Today   ·   High %1$s   /   Low %2$s</string>
+    <string name="dry_hours">No precipitation forecast in the next 24 hours</string>
+    <string name="missing_hours">Some precipitation data unavailable</string>
+    <string name="regional_outlook">Regional outlook</string>
+    <string name="daily_forecast">Daily forecast</string>
+    <string name="local_hours">Local time · Open-Meteo</string>
 </resources>
 

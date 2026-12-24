@@ -107,6 +107,30 @@ class WeatherTest {
         assertEquals(headline(context, weather, now), headline(context, stale, now))
     }
 
+    @Test fun hazardousAirLeadsWhileCurrent() {
+        val local = weather.copy(air = AirQuality(360, "AQI", "Model", now),
+            readings = listOf(rain, rain.copy(kind = "air", value = 360.0)))
+        val warning = context.getString(R.string.air_is, context.getString(R.string.air_hazardous))
+        assertTrue(headline(context, local, now).startsWith(warning))
+        assertFalse(headline(context, local, now + 660000).contains(warning))
+    }
+
+    @Test fun missingHourlyPrecipitationIsNotDry() {
+        assertFalse(sample("").hours.first().rainKnown)
+        val parsed = OpenMeteo.parse(
+            """{"current":{"temperature_2m":21},"hourly":{"time":[7200,10800,14400],
+                "precipitation":[0,0,null]}}""", now)
+        assertTrue(parsed.hours[0].rainKnown)
+        assertFalse(parsed.hours[1].rainKnown)
+    }
+
+    @Test fun localDayBoundary() {
+        val start = java.time.Instant.parse("2026-12-23T18:30:00Z").toEpochMilli()
+        val day = DayPoint(start, 19800, 22.0, 10.0, Sky.Clear)
+        assertTrue(day.isToday(start + 23 * 3600000, "Asia/Kolkata"))
+        assertFalse(day.isToday(start + 24 * 3600000, "Asia/Kolkata"))
+    }
+
     @Test fun rollingWindow() {
         val points = (0..48).map { HourPoint(it * 3600000L, 20.0, 0.0, Sky.Clear, true) }
         for (minute in listOf(0, 29, 31, 59)) {

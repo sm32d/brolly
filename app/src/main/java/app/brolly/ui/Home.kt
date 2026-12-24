@@ -1,13 +1,13 @@
 package app.brolly.ui
 
 import app.brolly.data.active
+import app.brolly.data.isToday
 
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -90,6 +90,7 @@ import app.brolly.data.Sky
 import app.brolly.data.WeatherState
 import app.brolly.data.uvBand
 import app.brolly.ui.scene.SkyScene
+import app.brolly.ui.scene.rememberReducedMotion
 import app.brolly.ui.scene.hazeFromAir
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -117,6 +118,10 @@ fun HomeFeed(
     if (places.isEmpty()) return
     // Page 0 is Places; the places themselves are pages 1..n, and the feed opens on the first of them.
     val pager = rememberPagerState(initialPage = 1, pageCount = { places.size + 1 })
+    val calm = rememberReducedMotion()
+    suspend fun goToPage(page: Int) {
+        if (calm) pager.scrollToPage(page) else pager.animateScrollToPage(page)
+    }
     val placesLabel = stringResource(R.string.action_add)
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -126,7 +131,7 @@ fun HomeFeed(
         val id = focusPlaceId ?: return@LaunchedEffect
         val index = places.indexOfFirst { it.id == id }
         if (index >= 0) {
-            pager.animateScrollToPage(index + 1)
+            goToPage(index + 1)
             onFocused()
         }
     }
@@ -136,7 +141,7 @@ fun HomeFeed(
     }
 
     // Back from Places returns to the place you came from before it leaves the app
-    androidx.activity.compose.BackHandler(enabled = pager.currentPage == 0) { scope.launch { pager.animateScrollToPage(1) } }
+    androidx.activity.compose.BackHandler(enabled = pager.currentPage == 0) { scope.launch { goToPage(1) } }
 
     // How far the current place has scrolled into its readings: fades the dots out and the place name in.
     var readingsDepth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
@@ -155,22 +160,22 @@ fun HomeFeed(
                 place = place,
                 state = state,
                 shift = offset.coerceIn(-1f, 1f),
-                visible = abs(offset) < 1.01f,
+                visible = abs(offset) < 1f,
                 settled = page == pager.settledPage && abs(pager.currentPageOffsetFraction) < 0.01f,
                 nextName = places.getOrNull(i + 1)?.name,
                 // the first place's neighbour on the left is the Places page
                 prevName = if (i > 0) places[i - 1].name else placesLabel,
                 onDepth = { if (page == pager.settledPage) readingsDepth = it },
-                onPrev = { scope.launch { pager.animateScrollToPage(page - 1) } },
+                onPrev = { scope.launch { goToPage(page - 1) } },
                 onRetry = { onRetry(place) },
                 onTryAgain = { onTryAgain(place) },
                 onShare = { state.weather?.let { shareWeather(ctx, place, it) } },
                 onPin = { kind, station -> onPinStation(place, kind, station) },
-                onNext = { if (page < places.size) scope.launch { pager.animateScrollToPage(page + 1) } },
+                onNext = { if (page < places.size) scope.launch { goToPage(page + 1) } },
             )
         }
         PageDots(
-            pager, places.size, onOpen = { scope.launch { pager.animateScrollToPage(if (pager.currentPage == 0) 1 else 0) } },
+            pager, places.size, onOpen = { scope.launch { goToPage(if (pager.currentPage == 0) 1 else 0) } },
             enabled = readingsDepth < 0.2f,
             modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 4f).coerceIn(0f, 1f) },
         )
@@ -214,9 +219,21 @@ private fun PlacePage(
 ) {
     val w = state.weather
     val list = rememberLazyListState()
+    val calm = rememberReducedMotion()
+    var highlight by remember(place.id) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    suspend fun moveTo(index: Int, offset: Int = 0) {
+        if (calm) list.scrollToItem(index, offset) else list.animateScrollToItem(index, offset)
+    }
     val scope = rememberCoroutineScope()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        LaunchedEffect(highlight) {
+            if (highlight != null) {
+                kotlinx.coroutines.delay(1800)
+                highlight = null
+            }
+        }
+        val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         // 0 at rest, 1 once the panel has fully covered the hero
         val depth by remember(heightPx) {
@@ -242,7 +259,7 @@ private fun PlacePage(
             windKmh = w?.windKmh ?: 8.0,
             hazeLevel = hazeFromAir(w?.air?.value),
             shift = shift,
-            active = visible,
+            active = visible && list.firstVisibleItemIndex == 0,
             modifier = Modifier.fillMaxSize(),
             skyline = app.brolly.ui.scene.Skylines.byId(app.brolly.ui.scene.DebugSky.skyline) ?: app.brolly.ui.scene.Skylines.forPlace(place),
         )
@@ -251,7 +268,7 @@ private fun PlacePage(
 
         // Back from the readings returns to the sky first, then leaves the app
         androidx.activity.compose.BackHandler(enabled = list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) {
-            scope.launch { list.animateScrollToItem(0) }
+            scope.launch { moveTo(0) }
         }
         // Pull down at the top to refresh. The view model refuses a place it tried in the last 20 s, so
         // repeated pulls never become repeated requests; the spinner simply settles back.
@@ -264,7 +281,7 @@ private fun PlacePage(
             indicator = {
                 // Same spot as the corner spinner (TopStatus), which takes over once the refresh runs, so the
                 // spinner never jumps from one place to another. This part only fades in as the finger pulls.
-                if (!state.loading) Box(
+                if (!state.loading && pull.distanceFraction > 0f) Box(
                     Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp)
                         .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
                 ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
@@ -273,38 +290,39 @@ private fun PlacePage(
         LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = w != null) {
             item(key = "hero") {
                 Box(
-                    Modifier.fillParentMaxSize()
-                        .graphicsLayer {
-                            val d = depth
-                            alpha = (1f - d * 3.2f).coerceIn(0f, 1f)
-                        },
+                    Modifier.fillMaxWidth().heightIn(min = viewportHeight),
                 ) {
                     if (w == null) {
                         Empty(state, onTryAgain)
                     } else {
                         Info(
-                            place, w, settled, nextName, onNext, prevName, onPrev,
-                            onReadings = {
-                                val count = w.readings.distinctBy { it.kind }.size
-                                val index = list.layoutInfo.totalItemsCount - count - 3
-                                scope.launch { list.animateScrollToItem(index.coerceAtLeast(1), -heightPx.toInt() / 9) }
+                            place, w, nextName, onNext, prevName, onPrev,
+                            onReadings = { kind ->
+                                val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
+                                // Three fixed rows surround the groups: heading, legend and sources.
+                                val heading = list.layoutInfo.totalItemsCount - groups.size - 3
+                                val target = heading + groups.indexOf(kind.orEmpty()) + 1
+                                scope.launch {
+                                    moveTo(target.coerceAtLeast(1), -heightPx.toInt() / 8)
+                                    highlight = kind
+                                }
                             },
-                            onDetails = { scope.launch { list.animateScrollToItem(1) } },
+                            onDetails = { scope.launch { moveTo(1) } },
                             modifier = Modifier.align(Alignment.BottomStart),
                         )
                     }
                 }
             }
-            if (w != null) details(place, w, onShare, onPin)
+            if (w != null) details(place, w, onShare, onPin, highlight)
         }
         }
 
         // content slides under the clock and the place name: a near-solid top fade keeps both legible
         Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 88.dp)
+                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 62.dp)
                 .drawBehind {
-                    drawRect(Brush.verticalGradient(0f to Color(0xFF05060F).copy(alpha = maxOf(0.34f, 0.97f * depth)), 0.62f to Color(0xFF05060F).copy(alpha = 0.92f * depth), 1f to Color.Transparent))
+                    drawRect(Brush.verticalGradient(0f to Color(0xFF05060F).copy(alpha = maxOf(0.34f, 0.97f * depth)), 0.4f to Color(0xFF05060F).copy(alpha = 0.92f * depth), 1f to Color.Transparent))
                 },
         )
         TopStatus(state, w, Modifier.align(Alignment.TopEnd))
@@ -317,21 +335,17 @@ private fun PlacePage(
 private fun Info(
     place: Place,
     w: PlaceWeather,
-    settled: Boolean,
     nextName: String?,
     onNext: () -> Unit,
     prevName: String?,
     onPrev: () -> Unit,
     onDetails: () -> Unit,
-    onReadings: () -> Unit,
+    onReadings: (String?) -> Unit,
     modifier: Modifier,
 ) {
     val ctx = LocalContext.current
     val now = rememberNow()
-    // nothing floats at the right edge any more, so text may use the full width
-    val clearRail = Modifier
-    val temp by animateFloatAsState(w.tempC.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "temp")
-    val tempShown = Fmt.temp(temp.toDouble()).roundToInt()
+    val tempShown = Fmt.temp(w.tempC).roundToInt()
     val tempDesc = stringResource(if (app.brolly.data.UserSettings.prefs.temp == app.brolly.data.TempUnit.F) R.string.temp_desc_f else R.string.temp_desc, tempShown)
     val air = w.air?.takeIf { w.active("air", now) }
     val ageMin = ((now - w.tempObservedAtMs) / 60_000L).toInt().coerceAtLeast(0)
@@ -342,7 +356,7 @@ private fun Info(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 24.dp, bottom = 12.dp),
     ) {
-        Column(clearRail.reveal(settled, 0)) {
+        Column(Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (place.id == app.brolly.data.Locator.HERE_ID) {
                     val hereDesc = stringResource(R.string.here_icon_desc)
@@ -354,7 +368,7 @@ private fun Info(
                 .ifEmpty { if (place.id == app.brolly.data.Locator.HERE_ID) stringResource(R.string.here_label) else "" }
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(Modifier.reveal(settled, 70), verticalAlignment = Alignment.Top) {
+        Row(Modifier, verticalAlignment = Alignment.Top) {
             Text(
                 "$tempShown",
                 // large system font scales must not push the hints off-screen: cap the hero numeral at 1.3x
@@ -367,20 +381,29 @@ private fun Info(
             )
             Text("°", fontSize = 40.sp, fontWeight = FontWeight.Light, color = OnScene, modifier = Modifier.padding(top = 10.dp))
         }
+        val today = w.todayRange?.takeIf { it.isToday(now, w.zone) }
+            ?: w.days.firstOrNull { it.isToday(now, w.zone) }
+        if (today != null) {
+            Text(
+                stringResource(R.string.today_range, Fmt.tempInt(today.highC), Fmt.tempInt(today.lowC)),
+                Modifier.padding(bottom = 12.dp, end = 24.dp),
+                style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
+            )
+        }
         Text(
             headline(ctx, w, now),
             style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-            color = OnScene, modifier = clearRail.reveal(settled, 140).padding(end = 24.dp),
+            color = OnScene, modifier = Modifier.padding(end = 24.dp),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(6.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(clearRail.reveal(settled, 210), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (air != null) Box(Modifier.clickable(onClick = onReadings)) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (air != null) {
                 Chip(stringResource(R.string.chip_air, air.scale, air.value) +
-                    if (air.value > 100) " · " + ageText(ctx, ((now - air.observedAtMs) / 60000).toInt()) else "")
+                    if (air.value > 100) " · " + ageText(ctx, ((now - air.observedAtMs) / 60000).toInt()) else "", urgent = air.value > 100) { onReadings("air") }
             }
-            w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) }
-            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH)))
+            w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) { onReadings("uv") } }
+            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH))) { onReadings("rain") }
         }
         Spacer(Modifier.height(4.dp))
         // The source line is the way into the readings: tap it and the legend for its bar is right there.
@@ -389,8 +412,8 @@ private fun Info(
         val rainRead = w.rainSource?.takeIf { it != w.tempSource }
             ?.let { s -> w.readings.firstOrNull { it.kind == "rain" && !it.modelled && it.station == s } }
         Row(
-            Modifier.padding(end = 24.dp).reveal(settled, 280).clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = onReadings)
+            Modifier.padding(end = 24.dp).clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = { onReadings(null) })
                 .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -401,7 +424,7 @@ private fun Info(
             }
             GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
         }
-        Row(Modifier.fillMaxWidth().padding(end = 12.dp).reveal(settled, 340), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
             }
@@ -441,13 +464,21 @@ private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boole
 }
 
 @Composable
-private fun Chip(text: String) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF05060F).copy(alpha = 0.34f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+private fun Chip(text: String, urgent: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open_readings), onClick = onClick)
+            .heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text, Modifier.padding(horizontal = 12.dp, vertical = 7.dp), style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 1)
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = if (urgent) Coral else Color(0xFF05060F).copy(alpha = 0.34f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        ) {
+            Text(text, Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                style = MaterialTheme.typography.labelLarge, color = if (urgent) Ink else OnScene)
+        }
     }
 }
 
@@ -458,7 +489,8 @@ private fun PageDots(pager: PagerState, count: Int, onOpen: () -> Unit, enabled:
     val pageDesc = if (onPlaces) label else stringResource(R.string.page_of, pager.currentPage, count) + ", " + label
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
+    val calm = rememberReducedMotion()
+    val scale by animateFloatAsState(if (pressed && !calm) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
     // The dots are the way into Places, so they are one pill: dots, then the mark that says it opens something.
     // The pill is 40dp; the clickable area around it brings the touch target to 48dp.
     Box(
@@ -479,9 +511,12 @@ private fun PageDots(pager: PagerState, count: Int, onOpen: () -> Unit, enabled:
             // The leftmost slot is the Places page: a search glyph, because that is what it is for.
             GlyphIcon(Glyph.Search, Color.White.copy(alpha = if (onPlaces) 0.95f else 0.65f), size = 16.dp)
             Spacer(Modifier.width(2.dp))
-            repeat(count) { i ->
+            if (count > 6) {
+                Text(if (onPlaces) stringResource(R.string.action_add) else "${pager.currentPage} / $count",
+                    style = MaterialTheme.typography.labelLarge, color = OnScene)
+            } else repeat(count) { i ->
                 val on = i + 1 == pager.currentPage
-                val width by animateDpAsState(if (on) 22.dp else 7.dp, spring(Spring.DampingRatioMediumBouncy), label = "dot")
+                val width = if (on) 22.dp else 7.dp
                 Box(Modifier.size(width, 7.dp).clip(CircleShape).background(Color.White.copy(alpha = if (on) 0.95f else 0.65f)))
             }
         }
@@ -560,6 +595,7 @@ private fun BoxScope.Empty(state: WeatherState, onTryAgain: () -> Unit) {
 /** One authored entrance: fade and rise, staggered, from an already-visible final state. */
 @Composable
 internal fun Modifier.reveal(visible: Boolean, delayMs: Int): Modifier {
+    if (rememberReducedMotion()) return this
     val p by animateFloatAsState(if (visible) 1f else 0f, tween(520, delayMillis = if (visible) delayMs else 0, easing = FastOutSlowInEasing), label = "reveal")
     return this.graphicsLayer {
         alpha = 0.25f + 0.75f * p

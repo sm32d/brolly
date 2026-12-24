@@ -53,7 +53,7 @@ object OpenMeteo {
         val h = root["hourly"]!!.jsonObject
         val times = h.longs("time")
         val temps = h.doubles("temperature_2m")
-        val rain = h.doubles("precipitation")
+        val rain = h["precipitation"] as? JsonArray
         val codes = h.doubles("weather_code")
         val days = h.doubles("is_day")
         val hours = ArrayList<HourPoint>()
@@ -63,8 +63,8 @@ object OpenMeteo {
             if (hours.size >= 48) break
             // Open-Meteo's hourly precipitation is the sum of the PRECEDING hour, so the rain that falls
             // during the hour starting at this time is the next entry.
-            val ahead = rain.getOrElse(i + 1) { rain.getOrElse(i) { 0.0 } }
-            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5)
+            val ahead = rain?.getOrNull(i + 1)?.jsonPrimitive?.doubleOrNull
+            hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead ?: 0.0, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5, rainKnown = ahead != null)
         }
 
         val interval = cur["interval"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 900
@@ -83,13 +83,15 @@ object OpenMeteo {
         val daily = runCatching {
             val d = root["daily"]!!.jsonObject
             val dt = d.longs("time")
-            val hi = d.doubles("temperature_2m_max")
-            val lo = d.doubles("temperature_2m_min")
+            val hi = d["temperature_2m_max"]!!.jsonArray
+            val lo = d["temperature_2m_min"]!!.jsonArray
             val dc = d.doubles("weather_code")
             val pp = d["precipitation_probability_max"] as? JsonArray
-            dt.indices.map { i ->
+            dt.indices.mapNotNull { i ->
                 DayPoint(
-                    dayStartMs = dt[i] * 1000, offsetS = offset, highC = hi.getOrElse(i) { 0.0 }, lowC = lo.getOrElse(i) { 0.0 },
+                    dayStartMs = dt[i] * 1000, offsetS = offset,
+                    highC = hi.getOrNull(i)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null,
+                    lowC = lo.getOrNull(i)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null,
                     sky = skyFromWmo(dc.getOrElse(i) { 0.0 }.toInt()),
                     rainChance = pp?.getOrNull(i)?.jsonPrimitive?.intOrNull,
                 )

@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +66,6 @@ import app.brolly.ui.scene.Skyline
 import app.brolly.ui.scene.Skylines
 import app.brolly.ui.scene.SkyScene
 import app.brolly.ui.scene.hazeFromAir
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Settings: a quiet page over the current place's dimmed sky (the same layering as the readings and Places),
@@ -80,11 +77,14 @@ fun SettingsScreen(
     backdropSkyline: Skyline = Skylines.Generic,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
+    val calm = app.brolly.ui.scene.rememberReducedMotion()
     val enter = remember { MutableTransitionState(false).apply { targetState = true } }
     val closeLabel = stringResource(R.string.action_close)
-    fun leave() { scope.launch { enter.targetState = false; delay(240); onDismiss() } }
-    androidx.activity.compose.BackHandler(enabled = enter.targetState) { leave() }
+    fun leave() { enter.targetState = false }
+    androidx.compose.runtime.LaunchedEffect(enter.isIdle, enter.targetState) {
+        if (enter.isIdle && !enter.targetState) onDismiss()
+    }
+    androidx.activity.compose.BackHandler(enabled = true) { leave() }
 
     val prefs = UserSettings.prefs
     val ctx = LocalContext.current
@@ -93,8 +93,8 @@ fun SettingsScreen(
 
     AnimatedVisibility(
         enter,
-        enter = fadeIn(tween(220)) + slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 6 },
-        exit = fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 6 },
+        enter = if (calm) androidx.compose.animation.EnterTransition.None else fadeIn(tween(220)) + slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 6 },
+        exit = if (calm) androidx.compose.animation.ExitTransition.None else fadeOut(tween(200)) + slideOutVertically(tween(240)) { it / 6 },
     ) {
         Box(Modifier.fillMaxSize().background(Ink)) {
             if (backdrop != null) {

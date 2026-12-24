@@ -53,7 +53,8 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
         uvWord != null -> c.getString(R.string.uv_is, uvWord)
         else -> null
     }
-    return listOfNotNull(first, second).joinToString(" ")
+    val urgentAir = air != null && air >= AirBand.Unhealthy
+    return (if (urgentAir) listOfNotNull(second, first) else listOfNotNull(first, second)).joinToString(" ")
 }
 
 // The model runs on a 15-minute grid, so never claim finer than that.

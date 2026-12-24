@@ -176,6 +176,8 @@ class Repository(
             rainSource = rainRead?.station,
             outlook = if (sg != null) outlook else emptyList(),
             neaTiming = nea,
+            todayRange = om.days.firstOrNull { it.isToday(now, om.zone) }
+                ?: cached(p)?.todayRange?.takeIf { it.isToday(now, om.zone) },
             neaDays = !sg?.days.isNullOrEmpty(),
             days = (sg?.days?.takeIf { it.isNotEmpty() } ?: om.days.takeIf { it.isNotEmpty() }
                 ?: cached(p)?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
