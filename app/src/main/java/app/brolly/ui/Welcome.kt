@@ -1,5 +1,8 @@
 package app.brolly.ui
 
+import app.brolly.data.SearchPhase
+import app.brolly.data.SearchState
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -39,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,22 +76,18 @@ private val OnCoral = Color(0xFF2B0A02)
 fun WelcomeScreen(
     here: HereStatus,
     onUseHere: () -> Unit,
-    results: List<Place>,
-    searching: Boolean,
-    searchFailed: Boolean,
+    search: SearchState,
+    onSubmit: () -> Unit,
     onSearch: (String) -> Unit,
     onPick: (Place) -> Unit,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val query = search.query
+    val results = search.results
+    val searching = search.searching
+    val searchFailed = search.phase == SearchPhase.Failed
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val searchActive = query.trim().length >= 2
-    LaunchedEffect(query) {
-        if (query.trim().length >= 2) {
-            kotlinx.coroutines.delay(350)
-            onSearch(query)
-        }
-    }
     // Same authored entrance as the hero: fade and rise, staggered.
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
@@ -184,20 +182,20 @@ fun WelcomeScreen(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { onSearch(""); query = it },
+                    onValueChange = onSearch,
                     modifier = Modifier.fillMaxWidth().reveal(shown, 280),
                     placeholder = { Text(stringResource(R.string.welcome_search_hint), color = OnSceneSoft) },
                     leadingIcon = { GlyphIcon(Glyph.Search, OnSceneSoft) },
                     trailingIcon = {
                         if (query.isNotEmpty()) Box(
-                            Modifier.size(48.dp).clip(CircleShape).clickable { onSearch(""); query = "" }.semantics { contentDescription = clearLabel },
+                            Modifier.size(48.dp).clip(CircleShape).clickable { onSearch("") }.semantics { contentDescription = clearLabel },
                             contentAlignment = Alignment.Center,
                         ) { GlyphIcon(Glyph.Close, OnSceneSoft, size = 20.dp) }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                         // the scrim-black pill from the chips: text on the sky always has a dark ground

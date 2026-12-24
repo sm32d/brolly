@@ -77,9 +77,7 @@ class MainActivity : ComponentActivity() {
             BrollyTheme {
                 val saved by vm.places.collectAsStateWithLifecycle()
                 val states by vm.states.collectAsStateWithLifecycle()
-                val results by vm.results.collectAsStateWithLifecycle()
-                val searching by vm.searching.collectAsStateWithLifecycle()
-                val searchFailed by vm.searchFailed.collectAsStateWithLifecycle()
+                val search by vm.search.state.collectAsStateWithLifecycle()
                 var currentId by remember { mutableStateOf<String?>(null) }
                 var focusId by remember { mutableStateOf<String?>(null) }
                 var showSettings by remember { mutableStateOf(false) }
@@ -102,10 +100,9 @@ class MainActivity : ComponentActivity() {
                     if (loaded) app.brolly.ui.WelcomeScreen(
                         here = here,
                         onUseHere = { awaitingHere = true; useHere() },
-                        results = results,
-                        searching = searching,
-                        searchFailed = searchFailed,
-                        onSearch = vm::search,
+                        search = search,
+                        onSearch = vm.search::edit,
+                        onSubmit = vm.search::submit,
                         onPick = { p -> vm.add(p); vm.clearSearch() },
                     ) else androidx.compose.foundation.layout.Box(
                         androidx.compose.ui.Modifier.fillMaxSize().background(app.brolly.ui.Ink),
@@ -126,10 +123,9 @@ class MainActivity : ComponentActivity() {
                             backdrop = states[currentId ?: places.firstOrNull()?.id]?.weather,
                             backdropSkyline = places.firstOrNull { it.id == (currentId ?: places.firstOrNull()?.id) }
                                 ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
-                            results = results,
-                            searching = searching,
-                            searchFailed = searchFailed,
-                            onSearch = vm::search,
+                            search = search,
+                            onSearch = vm.search::edit,
+                            onSubmit = vm.search::submit,
                             // Add (or just open it if it's already yours) and land on it.
                             onPick = { p ->
                                 if (places.none { it.id == p.id }) vm.add(p)
@@ -142,7 +138,7 @@ class MainActivity : ComponentActivity() {
                             onRestore = vm::restore,
                             onDismiss = {},
                             embedded = true,
-                            active = active,
+                            active = active && !showSettings,
                             onOpenSettings = { showSettings = true },
                             refreshing = states.values.any { it.loading },
                             onRefresh = vm::pullAll,
@@ -157,6 +153,7 @@ class MainActivity : ComponentActivity() {
                 if (showSettings) {
                     app.brolly.ui.SettingsScreen(
                         backdrop = states[shownId]?.weather,
+                        placeName = places.firstOrNull { it.id == shownId }?.name,
                         backdropSkyline = places.firstOrNull { it.id == shownId }
                             ?.let { app.brolly.ui.scene.Skylines.forPlace(it) } ?: app.brolly.ui.scene.Skylines.Generic,
                         onDismiss = { showSettings = false },

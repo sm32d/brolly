@@ -102,14 +102,14 @@
     <string name="action_open_readings">Show readings</string>
     <string name="move_down">Move %1$s down</string>
     <string name="reorder_handle">Reorder %1$s</string>
-    <string name="places_hint">Drag the dots to reorder · swipe left to remove</string>
+    <string name="places_hint">Drag saved places to reorder · swipe left to remove</string>
     <string name="open_place">Open %1$s</string>
     <string name="move_up">Move %1$s up</string>
     <string name="result_add">Add</string>
-    <string name="result_added">Added</string>
+    <string name="result_added">Open</string>
     <string name="add_yours">Your places</string>
-    <string name="add_hint">Search to add a place</string>
-    <string name="add_empty">No matches yet. Try another spelling.</string>
+    <string name="add_hint">Find a place</string>
+    <string name="add_empty">No matches. Try a different spelling.</string>
     <string name="temp_desc">%1$d degrees Celsius</string>
     <string name="temp_desc_f">%1$d degrees Fahrenheit</string>
     <string name="action_close">Close</string>
@@ -137,7 +137,7 @@
     <string name="settings_temperature">Temperature</string>
     <string name="settings_rain">Rain</string>
     <string name="settings_wind">Wind</string>
-    <string name="settings_sample_now">Right now: %1$s</string>
+    <string name="settings_sample_live">%1$s · %2$s   %3$s</string>
     <string name="settings_sample_example">For example: %1$s</string>
     <string name="settings_sample_rain_value">5 mm/h · 0.20 in/h</string>
     <string name="settings_sample_temp_value">26°C · 79°F</string>
@@ -198,5 +198,11 @@
     <string name="regional_outlook">Regional outlook</string>
     <string name="daily_forecast">Daily forecast</string>
     <string name="local_hours">Local time · Open-Meteo</string>
+    <string name="search_minimum">Type two or more letters to search other places.</string>
+    <string name="search_other">Other places</string>
+    <string name="clear_search">Clear search</string>
+    <string name="remove_saved">Swipe left to remove a saved place</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
 </resources>
 

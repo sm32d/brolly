@@ -1,5 +1,8 @@
 package app.brolly.ui
 
+import app.brolly.data.SearchPhase
+import app.brolly.data.SearchState
+
 import app.brolly.data.active
 import app.brolly.data.futureHours
 
@@ -516,9 +519,8 @@ fun PlacesScreen(
     weatherOf: (Place) -> PlaceWeather?,
     backdrop: PlaceWeather?,
     backdropSkyline: app.brolly.ui.scene.Skyline = app.brolly.ui.scene.Skylines.Generic,
-    results: List<Place>,
-    searching: Boolean,
-    searchFailed: Boolean,
+    search: SearchState,
+    onSubmit: () -> Unit,
     onSearch: (String) -> Unit,
     onPick: (Place) -> Unit,
     onOpen: (Place) -> Unit,
@@ -535,7 +537,10 @@ fun PlacesScreen(
     here: app.brolly.data.HereStatus = app.brolly.data.HereStatus.Off,
     onUseHere: () -> Unit = {},
 ) {
-    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val query = search.query
+    val results = search.results
+    val searching = search.searching
+    val searchFailed = search.phase == SearchPhase.Failed
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val enter = remember { androidx.compose.animation.core.MutableTransitionState(embedded).apply { targetState = true } }
     var removed by remember { mutableStateOf<Pair<Place, Int>?>(null) }
@@ -546,6 +551,17 @@ fun PlacesScreen(
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val closeLabel = stringResource(R.string.action_close)
+    val clearSearchLabel = stringResource(R.string.clear_search)
+
+    fun resetSearch() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        onSearch("")
+    }
+    androidx.activity.compose.BackHandler(enabled = active && query.isNotEmpty()) { resetSearch() }
+    LaunchedEffect(active) {
+        if (!active && query.isNotEmpty()) resetSearch()
+    }
 
     fun leave(then: () -> Unit) {
         if (embedded) then()
@@ -553,12 +569,6 @@ fun PlacesScreen(
     }
 
     androidx.activity.compose.BackHandler(enabled = enter.targetState && !embedded) { leave(onDismiss) }
-    LaunchedEffect(query) {
-        if (query.trim().length >= 2) {
-            kotlinx.coroutines.delay(350)
-            onSearch(query)
-        }
-    }
     // With a list to manage, the keyboard waits for a tap; a new user with no places gets it straight away.
     LaunchedEffect(Unit) { if (!embedded && existing.size <= 1) { kotlinx.coroutines.delay(280); runCatching { focus.requestFocus() } } }
     LaunchedEffect(removed) { if (removed != null) { kotlinx.coroutines.delay(5000); removed = null } }
@@ -579,7 +589,7 @@ fun PlacesScreen(
                     windKmh = backdrop.windKmh ?: 8.0,
                     hazeLevel = app.brolly.ui.scene.hazeFromAir(backdrop.air?.value),
                     shift = 0f,
-                    active = active,
+                    active = active && query.isBlank(),
                     modifier = Modifier.fillMaxSize(),
                     skyline = backdropSkyline,
                 )
@@ -606,21 +616,21 @@ fun PlacesScreen(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { onSearch(""); query = it },
+                    onValueChange = onSearch,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).focusRequester(focus),
                     placeholder = { Text(stringResource(R.string.add_hint), color = Soft) },
                     leadingIcon = { GlyphIcon(Glyph.Search, Soft) },
                     trailingIcon = {
                         if (query.isNotEmpty()) Box(
-                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { onSearch(""); query = "" }
-                                .semantics { contentDescription = closeLabel },
+                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { onSearch("") }
+                                .semantics { contentDescription = clearSearchLabel },
                             contentAlignment = Alignment.Center,
                         ) { GlyphIcon(Glyph.Close, Soft, size = 20.dp) }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onSubmit() }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                         focusedContainerColor = Color.White.copy(alpha = 0.08f), unfocusedContainerColor = Color.White.copy(alpha = 0.06f),
@@ -636,13 +646,12 @@ fun PlacesScreen(
                     indicator = {},
                 ) {
                     when {
-                        searching -> LoadingIndicator(Modifier.align(Alignment.TopCenter).padding(top = 48.dp).size(56.dp), color = Color.White)
-                        query.trim().length < 2 -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
+                        query.isBlank() -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
                             // Until it is on, "My location" is an offer; once on, it is simply the first of your places.
                             if (here != app.brolly.data.HereStatus.On) item(key = "use-here") { UseHereRow(here, onUseHere) }
                             item {
                                 Text(stringResource(R.string.add_yours), Modifier.padding(start = 24.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium, color = OnSceneSoft)
-                                if (existing.size > 1) Text(stringResource(R.string.places_hint), Modifier.padding(start = 24.dp, bottom = 10.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
+                                if (existing.size > 1) Text(stringResource(if (existing.count { it.id != app.brolly.data.Locator.HERE_ID } > 1) R.string.places_hint else R.string.remove_saved), Modifier.padding(start = 24.dp, bottom = 10.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
                             }
                             items(existing, key = { it.id }) { p ->
                                 val i = existing.indexOf(p)
@@ -664,28 +673,42 @@ fun PlacesScreen(
                                 Text(stringResource(R.string.add_last), Modifier.padding(start = 24.dp, top = 12.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
                             }
                         }
-                        results.isEmpty() -> Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp)) {
-                            Text(stringResource(if (searchFailed) R.string.add_offline else R.string.add_empty), style = MaterialTheme.typography.bodyLarge, color = Soft)
-                            if (searchFailed) {
-                                Spacer(Modifier.size(12.dp))
-                                Box(
-                                    Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).clickable { onSearch(query) }.padding(horizontal = 4.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) { Text(stringResource(R.string.action_retry), style = MaterialTheme.typography.labelLarge, color = Coral) }
-                            }
-                        }
-                        else -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-                            items(results, key = { it.id }) { p ->
-                                ResultRow(p, saved = existing.any { it.id == p.id }) { focusManager.clearFocus(); keyboard?.hide(); leave { onPick(p) } }
+                        else -> {
+                            val local = search.savedMatches(existing)
+                            val remote = results.filterNot { result -> existing.any { it.id == result.id } }
+                            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)) {
+                                if (local.isNotEmpty()) item { SearchHeading(R.string.add_yours) }
+                                items(local, key = { it.id }) { p ->
+                                    ResultRow(p, saved = true) { resetSearch(); leave { onOpen(p) } }
+                                }
+                                if (remote.isNotEmpty() && local.isNotEmpty()) item { SearchHeading(R.string.search_other) }
+                                items(remote, key = { it.id }) { p ->
+                                    ResultRow(p, saved = false) { resetSearch(); leave { onPick(p) } }
+                                }
+                                when {
+                                    query.trim().length < 2 -> item { SearchHint(R.string.search_minimum) }
+                                    searching -> item {
+                                        Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
+                                            LoadingIndicator(Modifier.size(32.dp), color = OnScene)
+                                        }
+                                    }
+                                    searchFailed -> item {
+                                        SearchHint(R.string.add_offline)
+                                        androidx.compose.material3.TextButton(onClick = onSubmit, modifier = Modifier.padding(start = 14.dp)) {
+                                            Text(stringResource(R.string.action_retry), color = Coral)
+                                        }
+                                    }
+                                    local.isEmpty() && remote.isEmpty() -> item { SearchHint(R.string.add_empty) }
+                                }
                             }
                         }
                     }
                 }
                 // Settings are rare, so one quiet row, pinned: a long list of places never buries it.
-                if (embedded && query.isBlank()) {
+                if (embedded) {
                     HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onOpenSettings).padding(horizontal = 24.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { resetSearch(); onOpenSettings() }.padding(horizontal = 24.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(stringResource(R.string.settings_row), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnSceneSoft)
@@ -809,7 +832,7 @@ private fun SavedRow(
             ) {
                 if (isHere) Box(Modifier.size(width = 48.dp, height = RowHeight), contentAlignment = Alignment.Center) {
                     GlyphIcon(Glyph.Pin, Coral, size = 24.dp)
-                } else if (count > 1) Box(
+                } else if (count - firstMovable > 1) Box(
                     Modifier.size(width = 48.dp, height = RowHeight)
                         .semantics { contentDescription = gripLabel }
                         .pointerInput(p.id) {
@@ -832,15 +855,15 @@ private fun SavedRow(
                     Text(p.name, style = MaterialTheme.typography.titleLarge, color = OnScene, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere && p.region != "Last known location" }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = Soft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    val rowNow = rememberNow()
+                    w?.air?.takeIf { it.value > 100 && w.active("air", rowNow) }?.let {
+                        Text(airLabel(LocalContext.current, it.band()).replaceFirstChar { c -> c.uppercase() } + " · " + it.scale + " " + it.value,
+                            style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF997C))
+                    }
                 }
                 if (w != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val rowNow = rememberNow()
                     SkyGlyph(w.sky, w.isDay, Modifier, 28.dp)
-                    w.air?.takeIf { it.value > 100 && w.active("air", rowNow) }?.let {
-                        Text(airLabel(LocalContext.current, it.band()).replaceFirstChar { c -> c.uppercase() } + " · " + it.scale + " " + it.value,
-                            Modifier.widthIn(max = 154.dp), style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF997C))
-                    }
-                    Text(Fmt.tempInt(w.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
+                    Text(Fmt.tempInt(w.tempC), style = MaterialTheme.typography.titleMedium, color = OnScene)
                 }
             }
         }
@@ -879,6 +902,17 @@ private fun UseHereRow(status: app.brolly.data.HereStatus, onClick: () -> Unit) 
     }
 }
 /** A search result: tap to add it, or to open it if it's already yours (marked "Added"). */
+@Composable
+private fun SearchHeading(label: Int) {
+    Text(stringResource(label), Modifier.padding(horizontal = 24.dp, vertical = 12.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium, color = OnSceneSoft)
+}
+
+@Composable
+private fun SearchHint(label: Int) {
+    Text(stringResource(label), Modifier.padding(24.dp), style = MaterialTheme.typography.bodyMedium, color = Soft)
+}
+
 @Composable
 internal fun ResultRow(p: Place, saved: Boolean, onClick: () -> Unit) {
     val sub = listOf(p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")

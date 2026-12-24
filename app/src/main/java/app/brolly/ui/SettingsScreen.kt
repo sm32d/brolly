@@ -1,6 +1,13 @@
 ﻿package app.brolly.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -71,9 +78,15 @@ import app.brolly.ui.scene.hazeFromAir
  * Settings: a quiet page over the current place's dimmed sky (the same layering as the readings and Places),
  * three sections with hairlines and no cards. Every exit plays the entrance backwards.
  */
+internal fun PlaceWeather.freshSample(kind: String, now: Long) =
+    readings.firstOrNull { it.kind == kind }?.takeIf {
+        it.observedAtMs in 1..now && it.freshness(now) != Freshness.Stale
+    }
+
 @Composable
 fun SettingsScreen(
     backdrop: PlaceWeather?,
+    placeName: String?,
     backdropSkyline: Skyline = Skylines.Generic,
     onDismiss: () -> Unit,
 ) {
@@ -86,6 +99,7 @@ fun SettingsScreen(
     }
     androidx.activity.compose.BackHandler(enabled = true) { leave() }
 
+    val now = rememberNow()
     val prefs = UserSettings.prefs
     val ctx = LocalContext.current
     val uri = LocalUriHandler.current
@@ -101,7 +115,7 @@ fun SettingsScreen(
                 SkyScene(
                     sky = backdrop.sky, isDay = backdrop.isDay, rainMmH = backdrop.rainMmH,
                     windKmh = backdrop.windKmh ?: 8.0, hazeLevel = hazeFromAir(backdrop.air?.value),
-                    shift = 0f, active = true, modifier = Modifier.fillMaxSize(), skyline = backdropSkyline,
+                    shift = 0f, active = false, modifier = Modifier.fillMaxSize(), skyline = backdropSkyline,
                 )
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.78f), Color(0xFF05060F).copy(alpha = 0.92f)))))
@@ -121,7 +135,8 @@ fun SettingsScreen(
                     item {
                         // Always one sample line, in both units, selected one first: it is the same height for every choice, so
                         // nothing moves under the thumb. It is the place's real reading when there is one.
-                        val c = backdrop?.tempC
+                        val temp = backdrop?.freshSample("temp", now)?.takeIf { placeName != null }
+                        val c = temp?.value
                         val tempBoth = if (c == null) null else {
                             val cs = "${c.roundToInt()}°C"; val fs = "${(c * 9.0 / 5.0 + 32.0).roundToInt()}°F"
                             if (prefs.temp == TempUnit.F) "$fs · $cs" else "$cs · $fs"
@@ -129,7 +144,7 @@ fun SettingsScreen(
                         Setting(
                             stringResource(R.string.settings_temperature),
                             listOf(TempUnit.C to "°C", TempUnit.F to "°F"), prefs.temp,
-                            sample = if (tempBoth != null) stringResource(R.string.settings_sample_now, tempBoth)
+                            sample = if (temp != null && tempBoth != null) stringResource(R.string.settings_sample_live, placeName.orEmpty(), ageText(ctx, temp.ageMinutes(now)), tempBoth)
                             else stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_temp_value)),
                         ) { v -> UserSettings.update { it.copy(temp = v) } }
                     }
@@ -142,7 +157,8 @@ fun SettingsScreen(
                         ) { v -> UserSettings.update { it.copy(rain = v) } }
                     }
                     item {
-                        val kmh = backdrop?.windKmh
+                        val wind = backdrop?.freshSample("wind", now)?.takeIf { placeName != null }
+                        val kmh = wind?.value
                         val order = listOf(prefs.wind) + WindUnit.entries.filter { it != prefs.wind }
                         val windAll = if (kmh == null) null else order.joinToString(" · ") {
                             when (it) {
@@ -154,41 +170,64 @@ fun SettingsScreen(
                         Setting(
                             stringResource(R.string.settings_wind),
                             listOf(WindUnit.Kmh to "km/h", WindUnit.Mph to "mph", WindUnit.Ms to "m/s"), prefs.wind,
-                            sample = if (windAll != null) stringResource(R.string.settings_sample_now, windAll)
+                            sample = if (wind != null && windAll != null) stringResource(R.string.settings_sample_live, placeName.orEmpty(), ageText(ctx, wind.ageMinutes(now)), windAll)
                             else stringResource(R.string.settings_sample_example, "18 km/h · 11 mph · 5 m/s"),
                         ) { v -> UserSettings.update { it.copy(wind = v) } }
                     }
 
-                    item { Section(stringResource(R.string.settings_motion)) }
                     item {
                         Setting(
-                            null,
+                            stringResource(R.string.settings_motion),
                             listOf(MotionMode.System to stringResource(R.string.settings_motion_system), MotionMode.Calm to stringResource(R.string.settings_motion_calm)),
                             prefs.motion,
                             sample = stringResource(R.string.settings_motion_note),
                         ) { v -> UserSettings.update { it.copy(motion = v) } }
                     }
 
-                    item { Section(stringResource(R.string.settings_bars)) }
-                    item { Bar(Freshness.Live, stringResource(R.string.legend_measured), stringResource(R.string.bars_live_body)) }
-                    item { Bar(Freshness.Model, stringResource(R.string.legend_estimated), stringResource(R.string.bars_model_body)) }
-                    item { Bar(Freshness.Stale, stringResource(R.string.legend_stale), stringResource(R.string.bars_stale_body)) }
-
-                    item { Section(stringResource(R.string.settings_about)) }
                     item {
-                        Source(
-                            stringResource(R.string.about_openmeteo_name), stringResource(R.string.about_openmeteo_body),
-                            stringResource(R.string.about_openmeteo_link),
-                        ) { uri.openUri("https://open-meteo.com") }
+                        Disclosure(stringResource(R.string.settings_bars)) {
+                            Bar(Freshness.Live, stringResource(R.string.legend_measured), stringResource(R.string.bars_live_body))
+                            Bar(Freshness.Model, stringResource(R.string.legend_estimated), stringResource(R.string.bars_model_body))
+                            Bar(Freshness.Stale, stringResource(R.string.legend_stale), stringResource(R.string.bars_stale_body))
+                        }
                     }
                     item {
-                        Source(
-                            stringResource(R.string.about_nea_name), stringResource(R.string.about_nea_body),
-                            stringResource(R.string.about_nea_link),
-                        ) { uri.openUri("https://data.gov.sg") }
+                        Disclosure(stringResource(R.string.settings_about)) {
+                            Source(
+                                stringResource(R.string.about_openmeteo_name), stringResource(R.string.about_openmeteo_body),
+                                stringResource(R.string.about_openmeteo_link),
+                            ) { uri.openUri("https://open-meteo.com") }
+                            Source(
+                                stringResource(R.string.about_nea_name), stringResource(R.string.about_nea_body),
+                                stringResource(R.string.about_nea_link),
+                            ) { uri.openUri("https://data.gov.sg") }
+                            Note(stringResource(R.string.about_licence_title), stringResource(R.string.about_licence_body, version))
+                        }
                     }
-                    item { Note(stringResource(R.string.about_licence_title), stringResource(R.string.about_licence_body, version)) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Disclosure(title: String, content: @Composable () -> Unit) {
+    val expanded = rememberSaveable { mutableStateOf(false) }
+    val description = stringResource(if (expanded.value) R.string.expanded else R.string.collapsed)
+    val requester = remember { BringIntoViewRequester() }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
+        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded.value = !expanded.value }
+            .semantics { stateDescription = description }.heightIn(min = 60.dp).padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
+            GlyphIcon(Glyph.ChevronUp, Soft, Modifier.graphicsLayer { rotationZ = if (expanded.value) 0f else 180f }, 20.dp)
+        }
+        if (expanded.value) {
+            content()
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                requester.bringIntoView()
             }
         }
     }
@@ -198,39 +237,37 @@ fun SettingsScreen(
 private fun Section(title: String) {
     Text(
         title,
-        Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 6.dp).semantics { heading() },
+        Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
         style = MaterialTheme.typography.titleMedium, color = OnSceneSoft,
     )
 }
 
-/** One setting: an optional label, then single-select pills. The sample line shows what the choice looks like. */
+/** One setting: a label, then single-select pills. The sample line shows what the choice looks like. */
 @Composable
 private fun <T> Setting(
-    label: String?, options: List<Pair<T, String>>, selected: T, sample: String? = null,
+    label: String, options: List<Pair<T, String>>, selected: T, sample: String? = null,
     onSelect: (T) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (label != null) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
-                else Spacer(Modifier.weight(1f))
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = if (label != null) 8.dp else 0.dp).selectableGroup(),
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium, color = OnScene)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 options.forEach { (value, text) ->
                     val on = value == selected
                     Box(
                         Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(24.dp))
-                            .background(if (on) Coral.copy(alpha = 0.16f) else Color.Transparent)
+                            .background(if (on) Coral else Color.Transparent)
                             .border(BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Coral else Hair), RoundedCornerShape(24.dp))
                             .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(value) })
                             .padding(horizontal = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Coral else OnScene)
+                        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Ink else OnScene)
                     }
                 }
             }

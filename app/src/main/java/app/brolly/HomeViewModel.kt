@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.brolly.data.HereStatus
 import app.brolly.data.Locator
-import app.brolly.data.OpenMeteo
+import app.brolly.data.PlaceSearch
 import app.brolly.data.Place
 import app.brolly.data.Repository
 import app.brolly.data.WeatherState
@@ -41,7 +41,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val versions = mutableMapOf<String, Long>()
     private var fixVersion = 0L
-    private var queryVersion = 0L
     private fun invalidate(id: String) {
         versions[id] = (versions[id] ?: 0L) + 1
         pending.remove(id)
@@ -55,13 +54,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _states = MutableStateFlow<Map<String, WeatherState>>(emptyMap())
     val states: StateFlow<Map<String, WeatherState>> = _states.asStateFlow()
 
-    private val _results = MutableStateFlow<List<Place>>(emptyList())
-    val results: StateFlow<List<Place>> = _results.asStateFlow()
-    private val _searching = MutableStateFlow(false)
-    val searching: StateFlow<Boolean> = _searching.asStateFlow()
-
-    private val _searchFailed = MutableStateFlow(false)
-    val searchFailed: StateFlow<Boolean> = _searchFailed.asStateFlow()
+    val search = PlaceSearch(viewModelScope)
 
     private val lastTry = HashMap<String, Long>()
 
@@ -216,30 +209,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         drain()
     }
 
-    fun search(query: String) {
-        clearSearch()
-        if (query.isBlank()) return
-        val version = queryVersion
-        viewModelScope.launch {
-            _searching.value = true
-            _searchFailed.value = false
-            val found = runCatching { OpenMeteo.search(query) }
-            if (queryVersion != version) return@launch
-            _searchFailed.value = found.isFailure
-            // The geocoder lists one town several times (e.g. a city and its country). Keep the first of each name per ~50 km.
-            _results.value = found.getOrDefault(emptyList()).distinctBy {
-                Triple(it.name.lowercase(), Math.round(it.lat * 2), Math.round(it.lon * 2))
-            }
-            _searching.value = false
-        }
-    }
-
-    fun clearSearch() {
-        queryVersion++
-        _results.value = emptyList()
-        _searching.value = false
-        _searchFailed.value = false
-    }
+    fun clearSearch() = search.edit("")
 
     fun add(place: Place) {
         if (_places.value.any { it.id == place.id }) return

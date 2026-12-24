@@ -3,6 +3,9 @@ package app.brolly
 import androidx.test.platform.app.InstrumentationRegistry
 import app.brolly.data.*
 import app.brolly.ui.headline
+import app.brolly.ui.freshSample
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -54,6 +57,60 @@ class WeatherTest {
     }
 
     private val here = Place("here", "A", lat = 1.33, lon = 103.80)
+
+    @Test fun previewRequiresFreshReading() {
+        val sample = weather.copy(readings = listOf(rain.copy(kind = "wind")))
+        assertNotNull(sample.freshSample("wind", now))
+        assertNull(sample.freshSample("temp", now))
+        assertNull(sample.freshSample("wind", now + 660000))
+        assertNull(sample.freshSample("wind", now - 1))
+    }
+
+    @Test fun keyboardSubmitReusesRequest() = runBlocking {
+        var calls = 0
+        val response = CompletableDeferred<List<Place>>()
+        val search = PlaceSearch(this) { calls++; response.await() }
+        search.edit("a")
+        assertEquals(listOf(here), search.state.value.savedMatches(listOf(here)))
+        assertEquals(SearchPhase.Idle, search.state.value.phase)
+        search.edit("am")
+        assertEquals(SearchPhase.Waiting, search.state.value.phase)
+        search.submit()
+        yield()
+        assertEquals(SearchPhase.Loading, search.state.value.phase)
+        search.submit()
+        response.complete(emptyList())
+        yield()
+        assertEquals(1, calls)
+        assertEquals(SearchPhase.Complete, search.state.value.phase)
+    }
+
+    @Test fun searchResetDropsLateResponse() = runBlocking {
+        val response = CompletableDeferred<List<Place>>()
+        val search = PlaceSearch(this) { response.await() }
+        search.edit("delhi")
+        search.submit()
+        yield()
+        search.edit("")
+        response.complete(listOf(here))
+        yield()
+        assertEquals(SearchState(), search.state.value)
+    }
+
+    @Test fun localMatchesSurviveOfflineAndRetry() = runBlocking {
+        val city = here.copy(name = "Amritsar")
+        var offline = true
+        val search = PlaceSearch(this) { if (offline) error("Offline") else listOf(city) }
+        search.edit("am")
+        search.submit()
+        yield()
+        assertEquals(SearchPhase.Failed, search.state.value.phase)
+        assertEquals(listOf(city), search.state.value.savedMatches(listOf(city)))
+        offline = false
+        search.submit()
+        yield()
+        assertEquals(listOf(city), search.state.value.results)
+    }
 
     @Test fun locationIsolationAndRecovery() = runBlocking {
         val dir = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "places").toFile()
