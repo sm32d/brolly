@@ -82,6 +82,7 @@ fun SkyScene(
     active: Boolean,
     modifier: Modifier = Modifier,
     skyline: Skyline = Skylines.Generic,
+    horizonLimit: (() -> Float)? = null,
 ) {
     val target = palette(sky, isDay)
     val spec = tween<Color>(900)
@@ -132,8 +133,8 @@ fun SkyScene(
 
         // The horizon sits above the place name so landmarks read in the open sky; below it the city is solid ground
         // that the reading scrim then settles into.
-        val horizon = h * HORIZON
-        skyline.draw(this, Frame(size.width / 390f, horizon, shift, t, ground, ground2, lit = !isDay))
+        val horizon = minOf(h * HORIZON, horizonLimit?.invoke() ?: h).coerceAtLeast(0f)
+        if (horizon > 0f) skyline.draw(this, Frame(size.width / 390f, horizon, shift, t, ground, ground2, lit = !isDay))
         drawRect(ground2, Offset(0f, horizon - 1f), Size(w, h - horizon + 1f))
         // reading scrim: text always sits on a dark, even ground
         drawRect(

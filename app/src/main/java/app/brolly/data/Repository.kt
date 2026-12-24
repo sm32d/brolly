@@ -114,6 +114,18 @@ class Repository(
             .filter { it.freshness(now) != Freshness.Stale || it.kind == "air" }
             .sortedBy { if (it.station == p.pinned[it.kind]) 0 else 1 }
             .toMutableList()
+        val previous = cached(p)
+        // A partial refresh must not roll a gauge back or replace live observations with estimates.
+        if (Singapore.covers(p) && previous?.latitude == p.lat && previous.longitude == p.lon) {
+            val gauges = previous.readings.filter {
+                it.kind == "rain" && !it.modelled && it.freshness(now) == Freshness.Live
+            }
+            val incoming = readings.firstOrNull { it.kind == "rain" }
+            if (gauges.isNotEmpty() && (incoming == null || gauges.first().observedAtMs > incoming.observedAtMs)) {
+                readings.removeAll { it.kind == "rain" }
+                readings += gauges.sortedBy { if (it.station == p.pinned["rain"]) 0 else 1 }
+            }
+        }
         fun chosen(kind: String) = readings.firstOrNull { it.kind == kind }
 
         val temp = chosen("temp")
@@ -148,7 +160,7 @@ class Repository(
 
         // Only reuse unexpired periods belonging to this location.
         val outlook = sg?.periods?.takeIf { it.isNotEmpty() }
-            ?: cached(p)?.outlook?.filter { it.endMs > now }.orEmpty()
+            ?: previous?.outlook?.filter { it.endMs > now }.orEmpty()
         val nea = sg?.sky != null
 
         val w = PlaceWeather(
@@ -180,7 +192,7 @@ class Repository(
                 ?: cached(p)?.todayRange?.takeIf { it.isToday(now, om.zone) },
             neaDays = !sg?.days.isNullOrEmpty(),
             days = (sg?.days?.takeIf { it.isNotEmpty() } ?: om.days.takeIf { it.isNotEmpty() }
-                ?: cached(p)?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
+                ?: previous?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
         )
         return w
     }

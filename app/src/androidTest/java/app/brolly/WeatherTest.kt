@@ -4,6 +4,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.brolly.data.*
 import app.brolly.ui.headline
 import app.brolly.ui.freshSample
+import app.brolly.ui.scene.Skylines
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
@@ -142,6 +143,43 @@ class WeatherTest {
         assertFalse(result.active("rain", instant))
         assertTrue(headline(context, result, instant).contains("Thundery"))
         assertFalse(headline(context, result, instant + 3600001).contains("Thundery"))
+    }
+
+    @Test fun singaporeTownArt() {
+        fun checkArt(lat: Double, lon: Double, id: String) {
+            val scene = Skylines.forLocation(lat, lon)
+            assertEquals("singapore-$id", scene.id)
+            assertSame(scene, Skylines.byId(scene.id))
+        }
+        checkArt(1.283, 103.86, "bay")
+        val city = Place("sg", "Singapore", lat = 1.3521, lon = 103.8198)
+        assertEquals("singapore-bay", Skylines.forPlace(city).id)
+        assertEquals("singapore-heartland", Skylines.forPlace(city.copy(id = Locator.HERE_ID)).id)
+        checkArt(1.436, 103.786, "heartland")
+        checkArt(1.31, 103.873, "kallang")
+        checkArt(1.35, 103.848, "bishan")
+        checkArt(1.333, 103.847, "toa-payoh")
+        checkArt(1.34, 103.735, "jurong")
+        checkArt(1.405, 103.902, "punggol")
+        checkArt(1.355, 103.99, "changi")
+        checkArt(1.254, 103.821, "sentosa")
+    }
+
+    @Test fun partialRefreshPreservesOnlyLiveGauge() = runBlocking {
+        val instant = System.currentTimeMillis()
+        val gauge = rain.copy(observedAtMs = instant - 120000)
+        val temp = gauge.copy(kind = "temp", value = 29.0, observedAtMs = instant)
+        val local = Singapore.Result(listOf(temp), temp, null, null, null, null, null, null, 0)
+        val dir = File(context.cacheDir, "partial-refresh").apply { mkdirs() }
+        val repo = Repository(context, dir, forecast = { _, time -> sample("").copy(observedAtMs = time) },
+            singapore = { local }, airQuality = { null })
+        val saved = weather.copy(placeId = here.id, latitude = here.lat, longitude = here.lon, readings = listOf(gauge))
+        repo.store(saved)
+        val result = repo.refresh(here)
+        assertEquals(29.0, result.tempC, 0.001)
+        assertEquals(gauge, result.readings.single { it.kind == "rain" })
+        repo.store(saved.copy(readings = listOf(rain)))
+        assertTrue(repo.refresh(here).readings.single { it.kind == "rain" }.modelled)
     }
 
     @Test fun staleGaugeDoesNotOverrideModel() = runBlocking {

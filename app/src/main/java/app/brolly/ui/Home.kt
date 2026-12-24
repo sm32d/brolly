@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -235,6 +236,10 @@ private fun PlacePage(
         }
         val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        val infoHeight = remember(place.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+        val gap = with(LocalDensity.current) { 16.dp.toPx() }
+        val skySpace = (viewportHeight * 0.4f).coerceAtMost(240.dp)
+        val skySpacePx = with(LocalDensity.current) { skySpace.toPx() }
         // 0 at rest, 1 once the panel has fully covered the hero
         val depth by remember(heightPx) {
             derivedStateOf { if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / heightPx).coerceIn(0f, 1f) }
@@ -260,6 +265,13 @@ private fun PlacePage(
             hazeLevel = hazeFromAir(w?.air?.value),
             shift = shift,
             active = visible && list.firstVisibleItemIndex == 0,
+            // Read layout and scroll state at draw time so the art tracks the text on the same frame.
+            horizonLimit = if (w == null) null else {
+                {
+                    val top = (heightPx - infoHeight.intValue).coerceAtLeast(skySpacePx)
+                    if (list.firstVisibleItemIndex == 0) top - gap - list.firstVisibleItemScrollOffset else 0f
+                }
+            },
             modifier = Modifier.fillMaxSize(),
             skyline = app.brolly.ui.scene.Skylines.byId(app.brolly.ui.scene.DebugSky.skyline) ?: app.brolly.ui.scene.Skylines.forPlace(place),
         )
@@ -308,7 +320,9 @@ private fun PlacePage(
                                 }
                             },
                             onDetails = { scope.launch { moveTo(1) } },
-                            modifier = Modifier.align(Alignment.BottomStart),
+                            modifier = Modifier.align(Alignment.BottomStart)
+                                .padding(top = skySpace)
+                                .onSizeChanged { infoHeight.intValue = it.height },
                         )
                     }
                 }
@@ -409,8 +423,9 @@ private fun Info(
         // The source line is the way into the readings: tap it and the legend for its bar is right there.
         // Each source gets its own line with its own age, so "Temp" and "Rain" are never mixed up
         // and an age never wraps away from its station.
-        val rainRead = w.rainSource?.takeIf { it != w.tempSource }
-            ?.let { s -> w.readings.firstOrNull { it.kind == "rain" && !it.modelled && it.station == s } }
+        val rainRead = w.readings.firstOrNull { it.kind == "rain" }?.takeIf {
+            it.modelled != w.tempModelled || it.station != w.tempSource || it.observedAtMs != w.tempObservedAtMs
+        }
         Row(
             Modifier.padding(end = 24.dp).clip(RoundedCornerShape(12.dp))
                 .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = { onReadings(null) })
@@ -420,7 +435,8 @@ private fun Info(
             Column(Modifier.weight(1f, fill = false)) {
                 if (w.tempModelled) SourceLine(fresh, null, stringResource(R.string.model_source), ageText(ctx, ageMin))
                 else SourceLine(fresh, if (rainRead != null) stringResource(R.string.label_temp) else null, w.tempSource, ageText(ctx, ageMin))
-                if (rainRead != null) SourceLine(rainRead.freshness(now), stringResource(R.string.label_rain), rainRead.station, ageText(ctx, rainRead.ageMinutes(now)))
+                if (rainRead != null) SourceLine(rainRead.freshness(now), stringResource(R.string.label_rain),
+                    if (rainRead.modelled) rainRead.source else rainRead.station, ageText(ctx, rainRead.ageMinutes(now)))
             }
             GlyphIcon(Glyph.ChevronRight, OnSceneSoft, Modifier.padding(start = 4.dp), 16.dp)
         }

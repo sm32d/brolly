@@ -40,6 +40,18 @@ object Singapore {
     private val requests = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val pacing = Mutex()
+    private val resumeAt = java.util.concurrent.atomic.AtomicLong()
+
+    // All endpoints share the same budget, including retries. Recheck after sleeping
+    // because a response in flight can extend the cooldown while a caller waits.
+    private suspend fun awaitTurn() = pacing.withLock {
+        delay(450)
+        while (true) {
+            val remaining = resumeAt.get() - android.os.SystemClock.elapsedRealtime()
+            if (remaining <= 0) break
+            delay(remaining)
+        }
+    }
 
     private suspend fun getShared(path: String): String =
         requests.computeIfAbsent(path) { Mutex() }.withLock {
@@ -56,18 +68,18 @@ object Singapore {
     private suspend fun download(path: String): String {
         val now = System.currentTimeMillis()
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < ttl(path) } }?.let { return it.second }
-        pacing.withLock { delay(450) } // space real requests apart: the open API answers bursts with HTTP 429
-        // patient retries with growing waits: the open API answers a cold burst with 429
         var failure: Throwable? = null
-        for (wait in longArrayOf(0, 1500)) {
-            if (wait > 0) delay(wait)
+        for (attempt in 0..1) {
+            awaitTurn()
             val got = runCatching { Http.get("$BASE/$path") }
             got.getOrNull()?.let { body ->
                 synchronized(snapshots) { snapshots[path] = System.currentTimeMillis() to body }
                 return body
             }
             failure = got.exceptionOrNull()
+            currentCoroutineContext().ensureActive()
             if ((failure as? HttpException)?.code != 429) break
+            resumeAt.set(android.os.SystemClock.elapsedRealtime() + 1500L)
         }
         // still failing: an older snapshot, if we have one, rather than nothing
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < STALE_OK_MS } }?.let { return it.second }
