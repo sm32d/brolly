@@ -1,0 +1,118 @@
+package app.brolly
+
+import androidx.test.platform.app.InstrumentationRegistry
+import app.brolly.data.*
+import app.brolly.ui.headline
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import kotlinx.coroutines.runBlocking
+
+class WeatherTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val now = 3600000L
+
+    private fun sample(interval: String) = OpenMeteo.parse(
+        """{"timezone":"Asia/Kolkata",
+            "current": {"time":3600,"temperature_2m":2,"weather_code":73,"precipitation":1$interval},
+            "hourly":{"time":[0,3600,7200,10800],"temperature_2m":[0,1,2,3]},
+            "minutely_15":{"time":[2700,3600,4500],"precipitation":[1,1,0]}}""", now)
+
+    @Test fun ratesAndSnow() {
+        assertEquals(4.0, sample(",\"interval\":900").rainMmH, 0.001)
+        assertEquals(1.0, sample(",\"interval\":3600").rainMmH, 0.001)
+        assertEquals(4.0, sample("").rainMmH, 0.001)
+        assertEquals(Sky.Snow, sample("").sky)
+    }
+
+    @Test fun futureOnly() {
+        val result = sample("")
+        assertEquals("Asia/Kolkata", result.zone)
+        assertEquals(listOf(7200000L, 10800000L), result.hours.map { it.timeMs })
+        assertNull(result.minutesToUpcomingRain)
+    }
+
+    private val rain = Reading("rain", 1.0, "mm/h", "Test", "Test", now, 5)
+    private val weather = PlaceWeather(
+        placeId = "fixture", fetchedAtMs = now, tempC = 0.0, tempSource = "Test",
+        tempObservedAtMs = now, tempModelled = false, sky = Sky.Snow, isDay = true,
+        rainMmH = 1.0, humidity = null, windKmh = null, windFromDeg = null, uv = null,
+        air = null, minutesToRain = 0, hours = emptyList(), readings = listOf(rain))
+
+    @Test fun staleClaimsAndSnow() {
+        assertEquals(context.getString(R.string.sky_snow), headline(context, weather, now))
+        assertEquals(Freshness.Stale, rain.copy(modelled = true).freshness(now + 660000))
+        assertFalse(headline(context, weather, now + 660000).contains("Snowing"))
+        assertFalse(headline(context, weather, now + 7200000).contains("Raining"))
+    }
+
+    @Test fun countdownExpires() {
+        val dry = weather.copy(sky = Sky.Clear, rainMmH = 0.0, minutesToRain = 30,
+            readings = listOf(rain.copy(value = 0.0, cadenceMin = 60)))
+        assertTrue(headline(context, dry, now + 900000).contains("15"))
+        assertFalse(headline(context, dry, now + 1800000).contains("15"))
+    }
+
+    private val here = Place("here", "A", lat = 1.33, lon = 103.80)
+
+    @Test fun locationIsolationAndRecovery() = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "places").toFile()
+        val repo = Repository(context, dir)
+        repo.store(weather.copy(placeId = "here", latitude = here.lat, longitude = here.lon))
+        assertNotNull(repo.cached(here))
+        assertNull(repo.cached(here.copy(lat = 1.40)))
+        repo.saveHere(null)
+        assertNull(repo.cached(here))
+        val saved = here.copy(id = "saved")
+        repo.savePlaces(listOf(here, saved))
+        File(dir, "places.json").writeText("{")
+        assertEquals(listOf(saved), repo.loadPlaces())
+        dir.listFiles()?.forEach { it.delete() }
+        dir.delete()
+        Unit
+    }
+
+    @Test fun localForecastSurvivesOutage() = runBlocking {
+        val instant = System.currentTimeMillis()
+        val t = rain.copy(kind = "temp", unit = "°C", value = 29.0, observedAtMs = instant)
+        val pinned = t.copy(station = "Far", value = 26.0)
+        val local = Singapore.Result(listOf(t, pinned, rain), t, rain, null, null,
+            null, Sky.Thunder, "Thundery showers", instant + 3600000)
+        val repo = Repository(context, context.cacheDir, forecast = { _, _ -> error("Offline") },
+            singapore = { local }, airQuality = { null })
+        val result = repo.refresh(here.copy(pinned = mapOf("temp" to "Far")))
+        assertEquals(26.0, result.tempC, 0.001)
+        assertFalse(result.active("rain", instant))
+        assertTrue(headline(context, result, instant).contains("Thundery"))
+        assertFalse(headline(context, result, instant + 3600001).contains("Thundery"))
+    }
+
+    @Test fun staleGaugeDoesNotOverrideModel() = runBlocking {
+        val local = Singapore.Result(listOf(rain.copy(value = 0.0)), null, rain, null, null,
+            null, null, null, 0)
+        val repo = Repository(context, context.cacheDir,
+            forecast = { _, time -> sample("").copy(observedAtMs = time, sky = Sky.Rain) },
+            singapore = { local }, airQuality = { null })
+        val result = repo.refresh(here)
+        assertTrue(result.readings.first { it.kind == "rain" }.modelled)
+        assertEquals(4.0, result.rainMmH, 0.001)
+        assertEquals(context.getString(R.string.rain_now), headline(context, result))
+    }
+
+    @Test fun expiredAirAndUv() {
+        val stale = weather.copy(
+            air = AirQuality(20, "PSI", "Test", 0), uv = 10.0,
+            readings = listOf(rain, rain.copy(kind = "air", observedAtMs = 0),
+                rain.copy(kind = "uv", observedAtMs = 0, modelled = true)))
+        assertEquals(headline(context, weather, now), headline(context, stale, now))
+    }
+
+    @Test fun rollingWindow() {
+        val points = (0..48).map { HourPoint(it * 3600000L, 20.0, 0.0, Sky.Clear, true) }
+        for (minute in listOf(0, 29, 31, 59)) {
+            val future = weather.copy(hours = points).futureHours(now + minute * 60000)
+            assertEquals(24, future.size)
+            assertEquals(7200000L, future.first().timeMs)
+        }
+    }
+}

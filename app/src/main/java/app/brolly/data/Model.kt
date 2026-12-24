@@ -34,8 +34,8 @@ data class Reading(
     val distanceKm: Double? = null,
 ) {
     fun freshness(nowMs: Long): Freshness = when {
-        modelled -> Freshness.Model
         ageMinutes(nowMs) > cadenceMin * 2 -> Freshness.Stale
+        modelled -> Freshness.Model
         else -> Freshness.Live
     }
 
@@ -75,6 +75,13 @@ data class AirQuality(val value: Int, val scale: String, val source: String, val
 @Serializable
 data class PlaceWeather(
     val placeId: String,
+    val zone: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val nowcastEnd: Long = 0,
+    val nowcastText: String? = null,
+    val snowNext: Boolean = false,
+    val neaDays: Boolean = false,
     val fetchedAtMs: Long,
     val tempC: Double,
     val tempSource: String,
@@ -93,8 +100,7 @@ data class PlaceWeather(
     val readings: List<Reading>,
     /** Gauge behind rainMmH when it is measured, so the hero can name it when it differs from the temperature station. */
     val rainSource: String? = null,
-    /** NEA's 2-hour forecast for this area says showers while no gauge nearby is wet yet. Singapore only. */
-    val nowcastWet: Boolean = false,
+
     /** NEA's 24-hour forecast periods for the area, soonest first. Empty outside Singapore. */
     val outlook: List<OutlookPeriod> = emptyList(),
     /** True when rain timing comes from NEA, not from the global model. */
@@ -134,3 +140,8 @@ fun uvBand(uv: Double): UvBand = when {
     uv < 11 -> UvBand.VeryHigh
     else -> UvBand.Extreme
 }
+
+fun PlaceWeather.active(kind: String, now: Long): Boolean =
+    readings.firstOrNull { it.kind == kind }?.let { it.freshness(now) != Freshness.Stale } == true
+
+fun PlaceWeather.futureHours(now: Long) = hours.filter { it.timeMs > now }.take(24)

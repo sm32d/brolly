@@ -25,7 +25,9 @@ object OpenMeteo {
         val isDay: Boolean,
         val observedAtMs: Long,
         val hours: List<HourPoint>,
-        val minutesToRain: Int?,
+        val zone: String,
+        val snowNext: Boolean = false,
+        val precipitationKnown: Boolean = true,
         /** Next rain that has not started yet; unlike minutesToRain it never reports 0 for rain the model says is falling now. */
         val minutesToUpcomingRain: Int? = null,
         val days: List<DayPoint> = emptyList(),
@@ -35,10 +37,14 @@ object OpenMeteo {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}" +
             "&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index" +
             "&hourly=temperature_2m,precipitation,weather_code,is_day" +
-            "&minutely_15=precipitation&forecast_minutely_15=8" +
+            "&minutely_15=precipitation,weather_code&forecast_minutely_15=8" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
             "&forecast_days=7&timezone=auto&timeformat=unixtime"
-        val root = json.parseToJsonElement(Http.get(url)).jsonObject
+        return parse(Http.get(url), nowMs)
+    }
+
+    internal fun parse(body: String, nowMs: Long): Forecast {
+        val root = json.parseToJsonElement(body).jsonObject
         val cur = root["current"]!!.jsonObject
         val code = cur["weather_code"]?.jsonPrimitive?.intOrNull ?: 0
         val isDay = (cur["is_day"]?.jsonPrimitive?.intOrNull ?: 1) == 1
@@ -53,48 +59,25 @@ object OpenMeteo {
         val hours = ArrayList<HourPoint>()
         for (i in times.indices) {
             val ms = times[i] * 1000
-            if (ms < nowMs - 30 * 60_000L) continue
-            if (hours.size >= 24) break
+            if (ms <= nowMs) continue
+            if (hours.size >= 48) break
             // Open-Meteo's hourly precipitation is the sum of the PRECEDING hour, so the rain that falls
             // during the hour starting at this time is the next entry.
             val ahead = rain.getOrElse(i + 1) { rain.getOrElse(i) { 0.0 } }
             hours += HourPoint(ms, temps.getOrElse(i) { 0.0 }, ahead, skyFromWmo(codes.getOrElse(i) { 0.0 }.toInt()), days.getOrElse(i) { 1.0 } > 0.5)
         }
 
-        val rainNow = cur["precipitation"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+        val interval = cur["interval"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 } ?: 900
+        val rainNow = (cur["precipitation"]?.jsonPrimitive?.doubleOrNull ?: 0.0) * 3600 / interval
         val m = root["minutely_15"]?.jsonObject
-        var minutes: Int? = null
-        if (rainNow >= 0.1) minutes = 0
-        if (minutes == null && m != null) {
-            val mt = m.longs("time")
-            val mp = m.doubles("precipitation")
-            for (i in mt.indices) {
-                if (mp.getOrElse(i) { 0.0 } >= 0.1) {
-                    minutes = (((mt[i] * 1000 - nowMs) / 60_000L).toInt()).coerceAtLeast(1); break
-                }
-            }
-        }
-        if (minutes == null) {
-            val first = hours.firstOrNull { it.rainMm >= 0.2 }
-            if (first != null) minutes = (((first.timeMs - nowMs) / 60_000L).toInt()).coerceAtLeast(1)
-        }
-
-        // The next rain that has NOT started yet, ignoring what the model says is falling right now. When a
-        // gauge says it is dry, this is the honest "rain in N min".
-        var upcoming: Int? = null
-        if (m != null) {
-            val mt = m.longs("time")
-            val mp = m.doubles("precipitation")
-            for (i in mt.indices) {
-                if (mt[i] * 1000 > nowMs && mp.getOrElse(i) { 0.0 } >= 0.1) {
-                    upcoming = ((mt[i] * 1000 - nowMs) / 60_000L).toInt().coerceAtLeast(1); break
-                }
-            }
-        }
-        if (upcoming == null) {
-            val first = hours.firstOrNull { it.timeMs > nowMs && it.rainMm >= 0.2 }
-            if (first != null) upcoming = ((first.timeMs - nowMs) / 60_000L).toInt().coerceAtLeast(1)
-        }
+        val event = m?.let {
+            val amounts = it.doubles("precipitation")
+            val weather = it.doubles("weather_code")
+            it.longs("time").mapIndexedNotNull { i, time ->
+                if (time * 1000 <= nowMs || amounts.getOrElse(i) { 0.0 } < 0.1) null
+                else time * 1000 to skyFromWmo(weather.getOrNull(i)?.toInt() ?: code)
+            }.firstOrNull()
+        } ?: hours.take(24).firstOrNull { it.rainMm >= 0.2 }?.let { it.timeMs to it.sky }
 
         val offset = root["utc_offset_seconds"]?.jsonPrimitive?.intOrNull ?: 0
         val daily = runCatching {
@@ -115,7 +98,7 @@ object OpenMeteo {
 
         return Forecast(
             days = daily,
-            tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+            tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: error("Missing temperature"),
             humidity = cur["relative_humidity_2m"]?.jsonPrimitive?.intOrNull,
             rainMmH = rainNow,
             windKmh = cur["wind_speed_10m"]?.jsonPrimitive?.doubleOrNull,
@@ -125,8 +108,10 @@ object OpenMeteo {
             isDay = isDay,
             observedAtMs = observed,
             hours = hours,
-            minutesToRain = minutes,
-            minutesToUpcomingRain = upcoming,
+            zone = root["timezone"]?.jsonPrimitive?.content ?: java.time.ZoneOffset.ofTotalSeconds(offset).id,
+            snowNext = event?.second == Sky.Snow,
+            precipitationKnown = cur["precipitation"]?.jsonPrimitive?.doubleOrNull != null,
+            minutesToUpcomingRain = event?.let { ((it.first - nowMs + 59999) / 60000).toInt() },
         )
     }
 

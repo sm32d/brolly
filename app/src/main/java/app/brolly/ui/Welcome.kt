@@ -184,13 +184,13 @@ fun WelcomeScreen(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { onSearch(""); query = it },
                     modifier = Modifier.fillMaxWidth().reveal(shown, 280),
                     placeholder = { Text(stringResource(R.string.welcome_search_hint), color = OnSceneSoft) },
                     leadingIcon = { GlyphIcon(Glyph.Search, OnSceneSoft) },
                     trailingIcon = {
                         if (query.isNotEmpty()) Box(
-                            Modifier.size(48.dp).clip(CircleShape).clickable { query = "" }.semantics { contentDescription = clearLabel },
+                            Modifier.size(48.dp).clip(CircleShape).clickable { onSearch(""); query = "" }.semantics { contentDescription = clearLabel },
                             contentAlignment = Alignment.Center,
                         ) { GlyphIcon(Glyph.Close, OnSceneSoft, size = 20.dp) }
                     },

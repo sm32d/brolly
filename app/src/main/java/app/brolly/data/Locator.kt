@@ -33,7 +33,7 @@ object Locator {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** A recent fix if the system has one, otherwise a fresh one (up to 15 s), otherwise whatever stale fix exists. Null if none. */
+    /** A recent fix if the system has one, otherwise a fresh one (up to 15 s), otherwise null. */
     @Suppress("MissingPermission")
     suspend fun current(ctx: Context): Location? {
         if (!hasPermission(ctx)) return null
@@ -54,7 +54,7 @@ object Locator {
             val fix = withTimeoutOrNull(15_000) { single(ctx, lm, provider) }
             if (fix != null) return fix
         }
-        return known
+        return null
     }
 
     /** One fresh fix from one provider. getCurrentLocation on API 30+, a single update before that. */

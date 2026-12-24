@@ -1,5 +1,12 @@
 package app.brolly.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.OffsetDateTime
 import kotlin.math.cos
 import kotlin.math.sqrt
@@ -30,13 +37,29 @@ object Singapore {
     // A forecast that is a few hours old still beats showing nothing when the open API is busy.
     private const val STALE_OK_MS = 6 * 3_600_000L
 
-    private suspend fun getShared(path: String): String {
+    private val requests = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val failed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val pacing = Mutex()
+
+    private suspend fun getShared(path: String): String =
+        requests.computeIfAbsent(path) { Mutex() }.withLock {
+            check(System.currentTimeMillis() - (failed[path] ?: 0L) > 15_000)
+            try {
+                download(path)
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                failed[path] = System.currentTimeMillis()
+                throw e
+            }
+        }
+
+    private suspend fun download(path: String): String {
         val now = System.currentTimeMillis()
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < ttl(path) } }?.let { return it.second }
-        delay(450) // space real requests apart: the open API answers bursts with HTTP 429
+        pacing.withLock { delay(450) } // space real requests apart: the open API answers bursts with HTTP 429
         // patient retries with growing waits: the open API answers a cold burst with 429
         var failure: Throwable? = null
-        for (wait in longArrayOf(0, 1500, 3500)) {
+        for (wait in longArrayOf(0, 1500)) {
             if (wait > 0) delay(wait)
             val got = runCatching { Http.get("$BASE/$path") }
             got.getOrNull()?.let { body ->
@@ -44,6 +67,7 @@ object Singapore {
                 return body
             }
             failure = got.exceptionOrNull()
+            if ((failure as? HttpException)?.code != 429) break
         }
         // still failing: an older snapshot, if we have one, rather than nothing
         synchronized(snapshots) { snapshots[path]?.takeIf { now - it.first < STALE_OK_MS } }?.let { return it.second }
@@ -78,6 +102,7 @@ object Singapore {
         val air: AirQuality?,
         val sky: Sky?,
         val outlook: String?,
+        val validUntil: Long,
         val periods: List<OutlookPeriod> = emptyList(),
         val days: List<DayPoint> = emptyList(),
     )
@@ -111,16 +136,16 @@ object Singapore {
                 val v = o["value"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
                 st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence, distanceKm = dist(p.lat, p.lon, st.lat, st.lon))
             }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
-                .take(3).map { it.second }
+                .map { it.second }.filterIndexed { index, r -> index < 3 || r.station == p.pinned[kind] }
         }
 
-        // The forecasts matter most, so they go first, while the open API is least likely to push back.
-        // Later reads of the same feeds come from the shared snapshot.
-        runCatching { getShared("two-hr-forecast") }
-        runCatching { getShared("twenty-four-hr-forecast") }
-        runCatching { getShared("four-day-outlook") }
-
-        // The open API rate-limits bursts (HTTP 429), so requests are spaced.
+        // Fetch independent feeds concurrently, with spaced starts and one download per path.
+        coroutineScope {
+            listOf("air-temperature", "rainfall", "two-hr-forecast", "psi", "twenty-four-hr-forecast",
+                "four-day-outlook", "relative-humidity", "wind-speed").map { path ->
+                async { runCatching { getShared(path) } }
+            }.awaitAll()
+        }
         station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
         // The feed is "5 Minute Total Rainfall" in mm. x12 turns it into the hourly rate every other source uses (mm/h).
         station("rainfall", "rain", "mm/h", 5, scale = 12.0).also { rain = it.firstOrNull(); readings += it }
@@ -145,6 +170,7 @@ object Singapore {
 
         var sky: Sky? = null
         var outlook: String? = null
+        var validUntil = 0L
         runCatching {
             val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
             val areas = root["area_metadata"]!!.jsonArray.map {
@@ -158,7 +184,10 @@ object Singapore {
                 .map { it.jsonObject }
                 .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
                 ?.get("forecast")?.jsonPrimitive?.content
-            if (text != null) {
+            val end = (item["valid_period"] ?: item["validPeriod"])?.jsonObject?.get("end")?.jsonPrimitive?.content
+            validUntil = if (end != null) OffsetDateTime.parse(end).toInstant().toEpochMilli()
+                else OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).plusHours(2).toInstant().toEpochMilli()
+            if (text != null && validUntil > System.currentTimeMillis()) {
                 outlook = text
                 sky = skyFromForecast(text)
             }
@@ -200,7 +229,7 @@ object Singapore {
             }
         }
 
-        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, periods, days)
+        return Result(readings, temp, rain, humidity, wind, air, sky, outlook, validUntil, periods, days)
     }
 
     // Rough centres of NEA's five forecast regions.

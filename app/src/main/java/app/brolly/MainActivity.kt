@@ -1,5 +1,8 @@
 package app.brolly
 
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
@@ -55,6 +58,14 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    kotlinx.coroutines.delay(60_000)
+                    vm.refreshAll()
+                }
+            }
+        }
         app.brolly.data.UserSettings.init(this)
         if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             app.brolly.ui.scene.DebugSky.sky = intent.getStringExtra("sky")?.let { s -> app.brolly.data.Sky.entries.firstOrNull { it.name == s } }
@@ -64,7 +75,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             BrollyTheme {
-                val places by vm.places.collectAsStateWithLifecycle()
+                val saved by vm.places.collectAsStateWithLifecycle()
                 val states by vm.states.collectAsStateWithLifecycle()
                 val results by vm.results.collectAsStateWithLifecycle()
                 val searching by vm.searching.collectAsStateWithLifecycle()
@@ -73,6 +84,10 @@ class MainActivity : ComponentActivity() {
                 var focusId by remember { mutableStateOf<String?>(null) }
                 var showSettings by remember { mutableStateOf(false) }
                 val here by vm.here.collectAsStateWithLifecycle()
+                val places = saved.map { p ->
+                    if (p.id == Locator.HERE_ID && here in listOf(HereStatus.Unavailable, HereStatus.Locating))
+                        p.copy(region = "Last known location") else p
+                }
                 // After a tap on "Use my location", land on it once it has arrived; give up if it never will.
                 var awaitingHere by remember { mutableStateOf(false) }
                 LaunchedEffect(here, places) {
@@ -100,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 HomeFeed(
                     places = places,
                     states = states,
-                    onPageSettled = { currentId = it.id; vm.refresh(it.id) },
+                    onPageSettled = { currentId = it.id; vm.show(it.id) },
                     onRetry = { vm.refresh(it.id, force = true) },
                     onTryAgain = { vm.retry(it.id) },
                     onPinStation = { place, kind, station -> vm.pinStation(place.id, kind, station) },

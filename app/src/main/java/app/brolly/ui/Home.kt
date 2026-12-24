@@ -1,5 +1,7 @@
 package app.brolly.ui
 
+import app.brolly.data.active
+
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -170,7 +172,7 @@ fun HomeFeed(
         PageDots(
             pager, places.size, onOpen = { scope.launch { pager.animateScrollToPage(if (pager.currentPage == 0) 1 else 0) } },
             enabled = readingsDepth < 0.2f,
-            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 3f).coerceIn(0f, 1f) },
+            modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 4f).coerceIn(0f, 1f) },
         )
         // Deep in the readings the dots give way to the place you are on, so you never lose it.
         val cur = places.getOrNull(pager.settledPage - 1)
@@ -222,7 +224,16 @@ private fun PlacePage(
         }
 
         // tell the pager how deep we are, but only while this is the page on screen
-        LaunchedEffect(settled) { androidx.compose.runtime.snapshotFlow { depth }.collect { if (settled) onDepth(it) } }
+        val titleHeight = with(LocalDensity.current) { 96.dp.toPx() }
+        LaunchedEffect(settled, titleHeight) {
+            if (settled) androidx.compose.runtime.snapshotFlow {
+                when (list.firstVisibleItemIndex) {
+                    0 -> depth.coerceAtMost(0.25f)
+                    1 -> (list.firstVisibleItemScrollOffset / titleHeight).coerceIn(0.25f, 1f)
+                    else -> 1f
+                }
+            }.collect { onDepth(it) }
+        }
 
         SkyScene(
             sky = app.brolly.ui.scene.DebugSky.sky ?: w?.sky ?: Sky.Overcast,
@@ -273,6 +284,11 @@ private fun PlacePage(
                     } else {
                         Info(
                             place, w, settled, nextName, onNext, prevName, onPrev,
+                            onReadings = {
+                                val count = w.readings.distinctBy { it.kind }.size
+                                val index = list.layoutInfo.totalItemsCount - count - 3
+                                scope.launch { list.animateScrollToItem(index.coerceAtLeast(1), -heightPx.toInt() / 9) }
+                            },
                             onDetails = { scope.launch { list.animateScrollToItem(1) } },
                             modifier = Modifier.align(Alignment.BottomStart),
                         )
@@ -307,6 +323,7 @@ private fun Info(
     prevName: String?,
     onPrev: () -> Unit,
     onDetails: () -> Unit,
+    onReadings: () -> Unit,
     modifier: Modifier,
 ) {
     val ctx = LocalContext.current
@@ -316,9 +333,9 @@ private fun Info(
     val temp by animateFloatAsState(w.tempC.toFloat(), tween(1100, easing = FastOutSlowInEasing), label = "temp")
     val tempShown = Fmt.temp(temp.toDouble()).roundToInt()
     val tempDesc = stringResource(if (app.brolly.data.UserSettings.prefs.temp == app.brolly.data.TempUnit.F) R.string.temp_desc_f else R.string.temp_desc, tempShown)
-    val air = w.air
+    val air = w.air?.takeIf { w.active("air", now) }
     val ageMin = ((now - w.tempObservedAtMs) / 60_000L).toInt().coerceAtLeast(0)
-    val fresh = if (w.tempModelled) Freshness.Model else if (ageMin > 10) Freshness.Stale else Freshness.Live
+    val fresh = w.readings.firstOrNull { it.kind == "temp" }?.freshness(now) ?: Freshness.Stale
 
     Column(
         modifier
@@ -351,16 +368,19 @@ private fun Info(
             Text("°", fontSize = 40.sp, fontWeight = FontWeight.Light, color = OnScene, modifier = Modifier.padding(top = 10.dp))
         }
         Text(
-            headline(ctx, w),
+            headline(ctx, w, now),
             style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             color = OnScene, modifier = clearRail.reveal(settled, 140).padding(end = 24.dp),
         )
         Spacer(Modifier.height(14.dp))
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(clearRail.reveal(settled, 210), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (air != null) Chip(stringResource(R.string.chip_air, air.scale, air.value))
-            w.uv?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) }
-            if (w.rainMmH >= 0.1) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH)))
+            if (air != null) Box(Modifier.clickable(onClick = onReadings)) {
+                Chip(stringResource(R.string.chip_air, air.scale, air.value) +
+                    if (air.value > 100) " · " + ageText(ctx, ((now - air.observedAtMs) / 60000).toInt()) else "")
+            }
+            w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) }
+            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH)))
         }
         Spacer(Modifier.height(4.dp))
         // The source line is the way into the readings: tap it and the legend for its bar is right there.
@@ -370,7 +390,7 @@ private fun Info(
             ?.let { s -> w.readings.firstOrNull { it.kind == "rain" && !it.modelled && it.station == s } }
         Row(
             Modifier.padding(end = 24.dp).reveal(settled, 280).clip(RoundedCornerShape(12.dp))
-                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = onDetails)
+                .clickable(onClickLabel = stringResource(R.string.action_open_readings), onClick = onReadings)
                 .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -385,7 +405,7 @@ private fun Info(
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
             }
-            Hint(stringResource(R.string.action_stations), Glyph.ChevronUp, onDetails, leading = true)
+            Hint("Forecast", Glyph.ChevronUp, onDetails, leading = true)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 if (nextName != null) Hint(nextName, Glyph.ChevronRight, onNext, leading = false)
             }
@@ -548,7 +568,10 @@ internal fun Modifier.reveal(visible: Boolean, delayMs: Int): Modifier {
 }
 
 private fun shareWeather(ctx: Context, place: Place, w: PlaceWeather) {
-    val text = ctx.getString(R.string.share_text, place.name, Fmt.temp(w.tempC).roundToInt(), headline(ctx, w))
+    val now = System.currentTimeMillis()
+    val text = if (w.active("temp", now)) {
+        ctx.getString(R.string.share_text, place.name, Fmt.temp(w.tempC).roundToInt(), headline(ctx, w, now))
+    } else place.name + " · " + headline(ctx, w, now)
     val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
     ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.share_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

@@ -29,3 +29,6 @@ Thumbs.db
 .impeccable/critique/
 .impeccable/questions/
 .impeccable/config.local.json
+/.agents/skills/impeccable/
+/.codex/
+/AUDIT.md

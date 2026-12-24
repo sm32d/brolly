@@ -1,6 +1,11 @@
 package app.brolly.data
 
 import android.content.Context
+import android.util.AtomicFile
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -11,22 +16,49 @@ import kotlinx.serialization.json.Json
  * Merges the global baseline with a country adapter and keeps everything on device.
  * Cached weather is always readable, so the app opens even with no network.
  */
-class Repository(context: Context) {
-    private val dir = File(context.filesDir, "brolly").apply { mkdirs() }
+class Repository(
+    context: Context,
+    private val dir: File = File(context.filesDir, "brolly"),
+    private val forecast: suspend (Place, Long) -> OpenMeteo.Forecast = OpenMeteo::forecast,
+    private val singapore: suspend (Place) -> Singapore.Result = Singapore::fetch,
+    private val airQuality: suspend (Place) -> AirQuality? = OpenMeteo::usAqi,
+) {
+    private val writes = Mutex()
+
+    private fun atomicWrite(file: File, body: String) {
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(body.toByteArray())
+            atomic.finishWrite(stream)
+        } catch (ex: Exception) {
+            atomic.failWrite(stream)
+            throw ex
+        }
+    }
+
+    init { dir.mkdirs() }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     // ---- places -----------------------------------------------------------
 
     /** Empty on a first launch: the app never picks a place for anyone. The welcome screen asks. */
     suspend fun loadPlaces(): List<Place> = withContext(Dispatchers.IO) {
-        val f = File(dir, "places.json")
-        runCatching { json.decodeFromString(ListSerializer(Place.serializer()), f.readText()) }.getOrNull().orEmpty()
+        readPlaces("places.json") ?: readPlaces("places.backup") ?: emptyList()
     }
 
-    suspend fun savePlaces(places: List<Place>) = withContext(Dispatchers.IO) { savePlacesBlocking(places) }
+    private fun readPlaces(name: String): List<Place>? = runCatching {
+        val bytes = AtomicFile(File(dir, name)).readFully()
+        json.decodeFromString(ListSerializer(Place.serializer()), bytes.decodeToString())
+    }.getOrNull()
 
-    private fun savePlacesBlocking(places: List<Place>) {
-        File(dir, "places.json").writeText(json.encodeToString(ListSerializer(Place.serializer()), places.filter { it.id != Locator.HERE_ID }))
+    suspend fun savePlaces(places: List<Place>) = writes.withLock {
+        withContext(Dispatchers.IO) {
+            val saved = places.filter { it.id != Locator.HERE_ID }
+            val body = json.encodeToString(ListSerializer(Place.serializer()), saved)
+            atomicWrite(File(dir, "places.json"), body)
+            atomicWrite(File(dir, "places.backup"), body)
+        }
     }
 
     // ---- current location -------------------------------------------------
@@ -40,52 +72,65 @@ class Repository(context: Context) {
         set(v) { herePrefs.edit().putBoolean("on", v).apply() }
 
     suspend fun loadHere(): Place? = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString(Place.serializer(), File(dir, "here.json").readText()) }.getOrNull()
+        runCatching { json.decodeFromString(Place.serializer(), AtomicFile(File(dir, "here.json")).readFully().decodeToString()) }.getOrNull()
     }
 
-    suspend fun saveHere(p: Place?) = withContext(Dispatchers.IO) {
-        val f = File(dir, "here.json")
-        if (p == null) { f.delete(); cacheFile(Locator.HERE_ID).delete() } else f.writeText(json.encodeToString(Place.serializer(), p))
+    suspend fun saveHere(p: Place?) = writes.withLock {
+        withContext(Dispatchers.IO) {
+            val file = File(dir, "here.json")
+            if (p == null) {
+                AtomicFile(file).delete()
+                AtomicFile(cacheFile(Locator.HERE_ID)).delete()
+            } else atomicWrite(file, json.encodeToString(Place.serializer(), p))
+        }
     }
 
     // ---- weather cache ----------------------------------------------------
 
-    suspend fun cached(placeId: String): PlaceWeather? = withContext(Dispatchers.IO) {
-        runCatching { json.decodeFromString(PlaceWeather.serializer(), cacheFile(placeId).readText()) }.getOrNull()
+    suspend fun cached(p: Place): PlaceWeather? = withContext(Dispatchers.IO) {
+        runCatching { json.decodeFromString(PlaceWeather.serializer(), AtomicFile(cacheFile(p.id)).readFully().decodeToString()) }.getOrNull()
+            ?.takeIf { p.id != Locator.HERE_ID || (it.latitude == p.lat && it.longitude == p.lon) }
     }
 
     private fun cacheFile(id: String) = File(dir, "w-${id.filter { it.isLetterOrDigit() || it == '-' }}.json")
 
     suspend fun refresh(p: Place): PlaceWeather {
         val now = System.currentTimeMillis()
-        val om = OpenMeteo.forecast(p, now)
-        val sg = if (Singapore.covers(p)) runCatching { Singapore.fetch(p) }.getOrNull() else null
-        val air = sg?.air ?: OpenMeteo.usAqi(p)
+        val (model, sg) = coroutineScope {
+            val global = async { runCatching { forecast(p, now) }.getOrNull() }
+            val local = if (Singapore.covers(p)) runCatching { singapore(p) }.getOrNull() else null
+            global.await() to local
+        }
+        val om = model ?: run {
+            val t = sg?.temp?.takeUnless { it.freshness(now) == Freshness.Stale } ?: error("No current temperature")
+            val hour = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Singapore")).hour
+            OpenMeteo.Forecast(t.value, null, 0.0, null, null, null, Sky.Overcast,
+                hour in 7..18, t.observedAtMs, emptyList(), "Asia/Singapore")
+        }
+        val air = sg?.air ?: runCatching { airQuality(p) }.getOrNull()
 
         // A station the user pinned for a kind moves to the front of that kind; the front reading drives the hero.
-        // If the pinned station is not among the nearest right now, the nearest one is used.
-        fun chosen(kind: String, nearest: Reading?): Reading? =
-            sg?.readings?.firstOrNull { it.kind == kind && it.station == p.pinned[kind] } ?: nearest
+        val readings = sg?.readings.orEmpty()
+            .filter { it.freshness(now) != Freshness.Stale || it.kind == "air" }
+            .sortedBy { if (it.station == p.pinned[it.kind]) 0 else 1 }
+            .toMutableList()
+        fun chosen(kind: String) = readings.firstOrNull { it.kind == kind }
 
-        val readings = ArrayList<Reading>()
-        sg?.readings?.let { all ->
-            readings += all.sortedBy { r -> if (r.station == p.pinned[r.kind]) 0 else 1 }
-        }
-
-        val temp = chosen("temp", sg?.temp)
+        val temp = chosen("temp")
         val tempC = temp?.value ?: om.tempC
         if (temp == null) readings += Reading("temp", om.tempC, "°C", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val rainRead = chosen("rain", sg?.rain)
+        val rainRead = chosen("rain")
         val rainMmH = rainRead?.value ?: om.rainMmH
-        if (rainRead == null) readings += Reading("rain", om.rainMmH, "mm/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        if (rainRead == null && model?.precipitationKnown == true) readings += Reading("rain", om.rainMmH, "mm/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val humRead = chosen("humidity", sg?.humidity)
+        val humRead = chosen("humidity")
         val hum = humRead?.value?.toInt() ?: om.humidity
-        if (sg?.humidity == null && om.humidity != null) readings += Reading("humidity", om.humidity.toDouble(), "%", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        if (humRead == null && om.humidity != null) readings += Reading("humidity", om.humidity.toDouble(), "%", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
-        val wind = chosen("wind", sg?.wind)?.value ?: om.windKmh
-        if (sg?.wind == null && om.windKmh != null) readings += Reading("wind", om.windKmh, "km/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
+        val windRead = chosen("wind")
+        val wind = windRead?.value ?: om.windKmh
+        if (windRead == null && om.windKmh != null) readings += Reading("wind", om.windKmh, "km/h", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true)
 
         om.uv?.let { readings += Reading("uv", it, "", "Forecast model", "Open-Meteo", om.observedAtMs, 60, modelled = true) }
         if (sg?.air == null && air != null) readings += Reading("air", air.value.toDouble(), air.scale, "Air quality model", air.source, air.observedAtMs, 60, modelled = true)
@@ -101,16 +146,16 @@ class Repository(context: Context) {
             else -> forecastSky
         }
 
-        // In Singapore, NEA's own forecasts decide "will it rain": the 2-hour forecast for the next hours, the 24-hour
-        // forecast for the rest of the day. The global model's rain timing is only used where NEA has nothing.
-        // If the 24-hour forecast could not be fetched this time, keep the last one we had that is still current.
+        // Only reuse unexpired periods belonging to this location.
         val outlook = sg?.periods?.takeIf { it.isNotEmpty() }
-            ?: cached(p.id)?.outlook?.filter { it.endMs > now }.orEmpty()
-        val nea = sg != null && (sg.sky != null || outlook.isNotEmpty())
-        val nowcastWet = nea && rainMmH < 0.1 && (sg?.sky == Sky.Rain || sg?.sky == Sky.Thunder)
+            ?: cached(p)?.outlook?.filter { it.endMs > now }.orEmpty()
+        val nea = sg?.sky != null
 
         val w = PlaceWeather(
             placeId = p.id,
+            latitude = p.lat, longitude = p.lon, zone = om.zone,
+            nowcastEnd = sg?.validUntil ?: 0L, nowcastText = sg?.outlook,
+            snowNext = om.snowNext,
             fetchedAtMs = now,
             tempC = tempC,
             tempSource = temp?.station ?: "Forecast model",
@@ -125,18 +170,23 @@ class Repository(context: Context) {
             uv = om.uv,
             air = air,
             // a dry gauge outranks the model's "raining now": only a later forecast can still promise rain
-            minutesToRain = if (rainMmH >= 0.1) 0 else if (nea) null else if (rainRead != null) om.minutesToUpcomingRain else om.minutesToRain,
+            minutesToRain = if (rainMmH >= 0.1) 0 else om.minutesToUpcomingRain,
             hours = om.hours,
             readings = readings,
             rainSource = rainRead?.station,
-            nowcastWet = nowcastWet,
             outlook = if (sg != null) outlook else emptyList(),
             neaTiming = nea,
+            neaDays = !sg?.days.isNullOrEmpty(),
             days = (sg?.days?.takeIf { it.isNotEmpty() } ?: om.days.takeIf { it.isNotEmpty() }
-                ?: cached(p.id)?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
+                ?: cached(p)?.days?.filter { it.dayStartMs + 86_400_000L > now }.orEmpty()),
         )
-        withContext(Dispatchers.IO) { cacheFile(p.id).writeText(json.encodeToString(PlaceWeather.serializer(), w)) }
         return w
+    }
+
+    suspend fun store(w: PlaceWeather) = writes.withLock {
+        withContext(Dispatchers.IO) {
+            atomicWrite(cacheFile(w.placeId), json.encodeToString(PlaceWeather.serializer(), w))
+        }
     }
 }
 

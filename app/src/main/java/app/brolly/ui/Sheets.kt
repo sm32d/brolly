@@ -1,5 +1,8 @@
 package app.brolly.ui
 
+import app.brolly.data.active
+import app.brolly.data.futureHours
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +73,6 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -111,7 +113,9 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
                 Text(place.name, style = MaterialTheme.typography.headlineMedium, color = OnScene, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    headline(ctx, weather),
+                    headline(ctx, weather, rememberNow()) + (weather.air?.takeIf {
+                        it.value > 100 && weather.active("air", System.currentTimeMillis())
+                    }?.let { " " + it.scale + " " + it.value + " · " + ageText(ctx, ((System.currentTimeMillis() - it.observedAtMs) / 60000).toInt()) } ?: ""),
                     style = MaterialTheme.typography.bodyLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                     color = OnSceneSoft,
                 )
@@ -125,7 +129,8 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             ) { GlyphIcon(Glyph.Share, OnScene, size = 24.dp) }
         }
     }
-    if (weather.outlook.isNotEmpty()) item(key = "d-outlook") {
+    val outlook = weather.outlook.filter { it.endMs > System.currentTimeMillis() }
+    if (outlook.isNotEmpty()) item(key = "d-outlook") {
         Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
             SectionTitle(stringResource(R.string.outlook_title))
             Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +141,7 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             Spacer(Modifier.size(12.dp))
             val zone = java.time.ZoneId.of("Asia/Singapore")
             // two per row: four periods are too wide for one line
-            weather.outlook.take(4).chunked(2).forEachIndexed { rowIdx, pair ->
+            outlook.take(4).chunked(2).forEachIndexed { rowIdx, pair ->
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = if (rowIdx == 0) 0.dp else 14.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 pair.forEach { p ->
                     val hour = java.time.Instant.ofEpochMilli(p.startMs).atZone(zone).hour
@@ -165,13 +170,13 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             }
         }
     }
-    item(key = "d-hours") {
+    if (weather.hours.isNotEmpty()) item(key = "d-hours") {
         Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
             SectionTitle(stringResource(R.string.sheet_next_24))
             Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 FreshnessLine(Freshness.Model, Soft, height = 16.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.sheet_forecast_note), style = MaterialTheme.typography.labelMedium, color = Soft)
+                Text((if (weather.zone == null) "UTC · " else "Local time · ") + stringResource(R.string.sheet_forecast_note), style = MaterialTheme.typography.labelMedium, color = Soft)
             }
             Spacer(Modifier.size(12.dp))
             HourStrip(weather)
@@ -188,7 +193,7 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
             Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 FreshnessLine(Freshness.Model, Soft, height = 16.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (weather.neaTiming) R.string.days_note_nea else R.string.days_note_model), style = MaterialTheme.typography.labelMedium, color = Soft)
+                Text(stringResource(if (weather.neaDays) R.string.days_note_nea else R.string.days_note_model), style = MaterialTheme.typography.labelMedium, color = Soft)
             }
             upcoming.forEach { d -> DayRow(d) }
         }
@@ -325,7 +330,11 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     val primary = rows.first()
     val multi = rows.size > 1
     val heroKind = kind in HERO_KINDS
-    val label = stringResource(kindRes(kind))
+    val label = when {
+        primary.unit == "PSI" -> "24-hour PSI"
+        kind == "air" -> "US AQI · model"
+        else -> stringResource(kindRes(kind))
+    }
     val value = readingValue(ctx, primary)
     val f = primary.freshness(now)
     val shown = stringResource(R.string.shown_above)
@@ -337,7 +346,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     }
     // A tag only where a choice of station exists: "Your pick" once you have chosen one.
     val picked = multi && pinned != null && primary.station == pinned
-    val pinLost = multi && pinned != null && rows.none { it.station == pinned }
+    val pinLost = pinned != null && rows.none { it.station == pinned }
     val nearest = rows.filter { it.distanceKm != null }.minByOrNull { it.distanceKm!! }
     val yourPick = stringResource(R.string.your_pick)
     val nearestTag = stringResource(R.string.nearest)
@@ -357,6 +366,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleLarge, color = OnScene)
+                if (pinLost) Text("Preferred station unavailable", style = MaterialTheme.typography.labelMedium, color = Soft)
                 Text(sub, style = MaterialTheme.typography.labelMedium, color = Soft, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (picked) ShownTag(yourPick, Modifier.padding(top = 4.dp))
             }
@@ -443,16 +453,19 @@ private class Slot(val label: String?, val h: HourPoint)
 /** Hours as columns on the sky: "Now" is the same measured value as the hero, then the model's forecast. */
 @Composable
 private fun HourStrip(weather: PlaceWeather) {
-    val fmt = remember { SimpleDateFormat("ha", Locale.getDefault()) }
-    val nowLabel = stringResource(R.string.sheet_now)
-    val slots = remember(weather) {
-        listOf(Slot(nowLabel, HourPoint(weather.fetchedAtMs, weather.tempC, weather.rainMmH, weather.sky, weather.isDay))) + weather.hours.map { Slot(null, it) }
+    val now = rememberNow()
+    val ctx = LocalContext.current
+    val fmt = android.text.format.DateFormat.getTimeFormat(ctx).apply {
+        timeZone = TimeZone.getTimeZone(java.time.ZoneId.of(weather.zone ?: "UTC"))
     }
+    val nowLabel = if (now - weather.fetchedAtMs >= 3600000L) "Saved" else stringResource(R.string.sheet_now)
+    val slots = listOf(Slot(nowLabel, HourPoint(weather.fetchedAtMs, weather.tempC, weather.rainMmH, weather.sky, weather.isDay))) +
+        weather.futureHours(now).map { Slot(null, it) }
     LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(slots, key = { it.h.timeMs }) { s ->
+        items(slots, key = { if (it.label != null) -1L else it.h.timeMs }) { s ->
             val h = s.h
             val isNow = s.label != null
-            val rainy = h.rainMm >= 0.2
+            val rainy = h.rainMm >= 0.2 && (!isNow || weather.active("rain", now))
             Row {
                 Column(Modifier.width(58.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -576,13 +589,13 @@ fun PlacesScreen(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { onSearch(""); query = it },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).focusRequester(focus),
                     placeholder = { Text(stringResource(R.string.add_hint), color = Soft) },
                     leadingIcon = { GlyphIcon(Glyph.Search, Soft) },
                     trailingIcon = {
                         if (query.isNotEmpty()) Box(
-                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { query = "" }
+                            Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { onSearch(""); query = "" }
                                 .semantics { contentDescription = closeLabel },
                             contentAlignment = Alignment.Center,
                         ) { GlyphIcon(Glyph.Close, Soft, size = 20.dp) }
@@ -800,11 +813,15 @@ private fun SavedRow(
                 ) { GlyphIcon(Glyph.Grip, Soft, size = 24.dp) } else Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge, color = OnScene, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
+                    val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere && p.region != "Last known location" }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = Soft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 if (w != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    val rowNow = rememberNow()
                     SkyGlyph(w.sky, w.isDay, Modifier, 28.dp)
+                    w.air?.takeIf { it.value > 100 && w.active("air", rowNow) }?.let {
+                        Text(it.scale + " " + it.value, style = MaterialTheme.typography.labelMedium, color = Coral)
+                    }
                     Text(Fmt.tempInt(w.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
                 }
             }

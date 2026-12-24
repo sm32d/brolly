@@ -15,12 +15,39 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = Repository(app)
-    private val gate = Mutex() // one network refresh at a time keeps the open APIs happy
+    // Main-thread queue. A swipe promotes the visible page without cancelling other downloads.
+    private val pending = linkedMapOf<String, suspend () -> Unit>()
+    private var running = 0
+    private var visible: String? = null
+
+    fun show(id: String) {
+        visible = id
+        if (ready) refresh(id)
+    }
+
+    private fun drain() {
+        while (running < 3 && pending.isNotEmpty()) {
+            val key = visible?.takeIf { it in pending } ?: pending.keys.first()
+            val task = pending.remove(key) ?: continue
+            running++
+            viewModelScope.launch {
+                try { task() } finally { running--; drain() }
+            }
+        }
+    }
+
+    private val versions = mutableMapOf<String, Long>()
+    private var fixVersion = 0L
+    private var queryVersion = 0L
+    private fun invalidate(id: String) {
+        versions[id] = (versions[id] ?: 0L) + 1
+        pending.remove(id)
+        _states.update { it - id }
+        lastTry.remove(id)
+    }
 
     private val _places = MutableStateFlow<List<Place>>(emptyList())
     val places: StateFlow<List<Place>> = _places.asStateFlow()
@@ -51,13 +78,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshAll() {
         if (!ready) return
         locate() // a moved phone changes the first page; refresh below then sees the new coordinates
-        _places.value.forEach { refresh(it.id) }
+        _places.value.sortedBy { it.id != visible }.forEach { refresh(it.id) }
     }
 
     /** Pull-to-refresh on the Places page: every place, past the 5-minute freshness rule but never past the 20 s per-place limit. */
     fun pullAll() {
         locate(force = true)
-        _places.value.forEach { refresh(it.id, force = true) }
+        val list = _places.value.sortedBy { it.id != visible }
+        val now = System.currentTimeMillis()
+        val allLimited = list.all { now - (lastTry[it.id] ?: 0L) in 0L until 20_000L }
+        list.forEachIndexed { i, p -> refresh(p.id, force = true, feedback = allLimited && i == 0) }
     }
 
     init {
@@ -68,10 +98,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val list = listOfNotNull(here) + repo.loadPlaces()
             _places.value = list
             _loaded.value = true
-            if (repo.hereEnabled) _here.value = if (here != null) HereStatus.On else HereStatus.Locating
+            if (repo.hereEnabled) _here.value = HereStatus.Locating
             // Cache first: the app is usable before any request returns.
-            list.forEach { p -> repo.cached(p.id)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
-            list.forEach { refresh(it.id, force = true) }
+            list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
+            list.sortedBy { it.id != visible }.forEach { refresh(it.id, force = true, feedback = false) }
             ready = true
             locate(force = true)
         }
@@ -89,11 +119,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun hereDenied() { _here.value = HereStatus.Denied }
 
     fun disableHere() {
+        fixVersion++
+        locating = false
+        invalidate(Locator.HERE_ID)
         repo.hereEnabled = false
         _here.value = HereStatus.Off
         _places.update { list -> list.filterNot { it.id == Locator.HERE_ID } }
-        _states.update { it - Locator.HERE_ID }
-        lastTry.remove(Locator.HERE_ID)
         viewModelScope.launch { repo.saveHere(null) }
     }
 
@@ -107,14 +138,15 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (!Locator.hasPermission(ctx)) { disableHere(); _here.value = HereStatus.Denied; return }
         if (!force && System.currentTimeMillis() - lastFixAt < 5 * 60_000L) return
         locating = true
+        val version = ++fixVersion
         viewModelScope.launch {
             try {
                 val old = _places.value.firstOrNull { it.id == Locator.HERE_ID }
                 if (old == null) _here.value = HereStatus.Locating
                 val fix = Locator.current(ctx)
+                if (version != fixVersion) return@launch
                 if (fix == null) {
-                    // keep showing the last known spot; only say so when there is nothing to show
-                    if (old == null) _here.value = HereStatus.Unavailable
+                    _here.value = HereStatus.Unavailable
                     return@launch
                 }
                 lastFixAt = System.currentTimeMillis()
@@ -124,20 +156,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val unnamed = old != null && old.country.isBlank()
                 val moved = old == null || apart[0] > 1_000f || unnamed
                 if (moved) {
+                    _here.value = HereStatus.Locating
                     val place = Locator.name(ctx, fix.latitude, fix.longitude, ctx.getString(R.string.here_name))
                     // the repository may have been switched off while the fix was coming
-                    if (!repo.hereEnabled) return@launch
+                    if (!repo.hereEnabled || version != fixVersion) return@launch
+                    invalidate(Locator.HERE_ID)
                     _places.update { list ->
                         if (list.any { it.id == Locator.HERE_ID }) list.map { if (it.id == Locator.HERE_ID) place else it }
                         else listOf(place) + list
                     }
                     repo.saveHere(place)
-                    lastTry.remove(Locator.HERE_ID)
+                    if (version != fixVersion) return@launch
                     refresh(Locator.HERE_ID, force = true)
                 }
                 _here.value = HereStatus.On
             } finally {
-                locating = false
+                if (version == fixVersion) locating = false
             }
         }
     }
@@ -152,33 +186,45 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         refresh(placeId, force = true)
     }
 
-    fun refresh(placeId: String, force: Boolean = false) {
+    fun refresh(placeId: String, force: Boolean = false, feedback: Boolean = true) {
+        if (lastTry.containsKey(placeId) && _states.value[placeId]?.loading == true) return
         val place = _places.value.firstOrNull { it.id == placeId } ?: return
         val now = System.currentTimeMillis()
         val ageMs = _states.value[placeId]?.weather?.let { now - it.fetchedAtMs } ?: Long.MAX_VALUE
         if (!force && ageMs < 5 * 60_000L) return
-        if (now - (lastTry[placeId] ?: 0L) < 20_000L) return
+        val elapsed = now - (lastTry[placeId] ?: 0L)
+        if (elapsed in 0L until 20_000L) {
+            if (feedback && force)
+                android.widget.Toast.makeText(getApplication(), "Checked " + elapsed / 1000 + "s ago", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val version = (versions[placeId] ?: 0L) + 1
+        versions[placeId] = version
         lastTry[placeId] = now
         put(placeId) { it.copy(loading = true, failed = false) }
-        viewModelScope.launch {
-            gate.withLock {
-                val began = System.currentTimeMillis()
-                val result = runCatching { repo.refresh(place) }
-                // An offline failure comes back in a blink; hold the spinner long enough to be seen as an answer.
-                if (result.isFailure) delay((700L - (System.currentTimeMillis() - began)).coerceAtLeast(0L))
-                put(placeId) { s ->
-                    result.getOrNull()?.let { WeatherState(weather = it) } ?: s.copy(loading = false, failed = true)
-                }
-                delay(300)
+        pending[placeId] = task@{
+            if (versions[placeId] != version) return@task
+            val began = System.currentTimeMillis()
+            val result = runCatching { repo.refresh(place) }
+            if (result.isFailure) delay((700L - (System.currentTimeMillis() - began)).coerceAtLeast(0L))
+            if (versions[placeId] != version) return@task
+            put(placeId) { state ->
+                result.getOrNull()?.let { WeatherState(weather = it) } ?: state.copy(loading = false, failed = true)
             }
+            result.getOrNull()?.let { runCatching { repo.store(it) } }
         }
+        drain()
     }
 
     fun search(query: String) {
+        clearSearch()
+        if (query.isBlank()) return
+        val version = queryVersion
         viewModelScope.launch {
             _searching.value = true
             _searchFailed.value = false
             val found = runCatching { OpenMeteo.search(query) }
+            if (queryVersion != version) return@launch
             _searchFailed.value = found.isFailure
             // The geocoder lists one town several times (e.g. a city and its country). Keep the first of each name per ~50 km.
             _results.value = found.getOrDefault(emptyList()).distinctBy {
@@ -188,7 +234,12 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearSearch() { _results.value = emptyList() }
+    fun clearSearch() {
+        queryVersion++
+        _results.value = emptyList()
+        _searching.value = false
+        _searchFailed.value = false
+    }
 
     fun add(place: Place) {
         if (_places.value.any { it.id == place.id }) return
