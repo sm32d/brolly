@@ -133,7 +133,7 @@ components:
 
 **Creative North Star: "The Live Sky"**
 
-Every saved place is a full-screen, painted-and-animated sky that is driven by that place's real readings. The interface is set straight onto the sky in white, over a dark reading scrim. There is no card, no bottom bar and no sheet. The weather is the surface; the type is written on it. The product is used outdoors, one-handed and in glances, so the first viewport answers one question (what is it doing, what changes next) and everything else is one step deeper.
+Every saved place is a full-screen, painted-and-animated sky that is driven by that place's real readings. The interface is set straight onto the sky in white, over a dark reading scrim. There is no card and no bottom bar; secondary explanation modals use `InfoSheet` (`ModalBottomSheet`). The weather is the surface; the type is written on it. The product is used outdoors, one-handed and in glances, so the first viewport answers one question (what is it doing, what changes next) and everything else is one step deeper.
 
 The system is dark-first and atmospheric but not decorative: sky colour, cloud, rain, haze, lightning and lit windows all encode a real value (condition, intensity, wind, PSI, day or night). One saturated colour, coral, is spent only on things you can press, so it never competes with the sky for meaning. Freshness and source are drawn as line forms, never as colour alone.
 
@@ -145,7 +145,7 @@ Everything visual is authored in code: scene layers are Compose Canvas, icons ar
 - Coral is the single action colour. Nothing decorative is coral.
 - Light, giant hero numeral (no tabular figures on it); tabular figures everywhere else.
 - Source, station and age on every reading, with freshness as line form.
-- Motion is entrance stagger, press spring and ambient sky; it is gated off when animator scale is 0.
+- **Motion:** entrance stagger, press spring, `PullToRefreshBox`, and ambient sky; gated off by `rememberReducedMotion()` when system animator scale is 0 **or** `MotionMode.Calm` is selected in Settings.
 
 ## Colors
 
@@ -200,7 +200,7 @@ Sky palettes (gradient top/mid/bottom, cloud, cloud shade, two skyline tones) ex
 
 ## Layout
 
-A horizontal pager of places; each place is one vertical `LazyColumn` of two parts: the hero (fills the viewport) and the readings (set on the same sky). No bottom navigation. Add place is a full-page overlay.
+A horizontal pager starting with **Places** at page 0, followed by each saved place; each place is one vertical `LazyColumn` of two parts: the hero (fills the viewport) and the forecast/readings details (set on the same dimmed sky). No bottom navigation bar. **Settings** is a full-page overlay over the current place's dimmed sky. **Welcome** is shown when no saved places exist.
 
 - **Hero anchor:** place stack sits bottom-left with 24dp start margin and 92dp end clearance so it never runs under the right rail; 12dp above the navigation-bar inset.
 - **Right rail:** vertically centred on the end edge, 14dp from the edge, 18dp between buttons, 40dp bottom offset.
@@ -210,7 +210,7 @@ A horizontal pager of places; each place is one vertical `LazyColumn` of two par
 - **Targets:** every tappable is at least 48dp (hints 48dp high, Remove 48dp, rail button 52dp circle, page close 48dp).
 - **Reveal stagger:** the hero rises 22dp and fades in, 520ms, delays 0 / 70 / 140 / 210 / 280 / 340ms (rail 120 and 180). Starts only when the page settles.
 - **Back:** from readings returns to the sky first, then leaves the app.
-- **Responsive:** phone only. Layout is not adapted for tablet. Long text uses ellipsis; chips wrap in a FlowRow; the hero numeral is capped at 1.3x.
+- **Responsive:** phone only for v1. Tablet layouts are in scope for a future release. Long text uses ellipsis; chips wrap in a FlowRow; the hero numeral is capped at 1.3x; metric summaries in `ReadingComponents.kt` stack values below labels when `fontScale > 1.25f`.
 
 ## Elevation & Depth
 
@@ -233,16 +233,21 @@ Round, friendly and sparing. Corners come from a 10 / 16 / 22 / 28 / 36dp scale 
 Translucent pill on the scene. Scrim-black at 0.34 alpha, 1dp white 0.22 border, 18dp corner, 12dp by 7dp padding, Label Large in Scene White. Shows Air (scale and value), UV (word) and Rain (mm/h) and wraps to a new line when long. Not tappable, so never coral.
 
 ### Rail button
-Round glyph button on the right rail: 52dp circle at scrim-black 0.4, 24dp white drawn glyph, a label pill beneath (Label Small, scrim-black 0.4, 10dp corner, soft text shadow). Press scales to 0.86 with a medium-bouncy spring; no ripple. Add place and Share only. Alert and Map are not built.
+Round glyph button on the right rail: 52dp circle at scrim-black 0.4, 24dp white drawn glyph, a label pill beneath (Label Small, scrim-black 0.4, 10dp corner, soft text shadow). Press scales to 0.86 with a medium-bouncy spring; no ripple. Share and quick navigation live alongside the leftmost Places page (which hosts Settings). Rain map and push alerts are planned for the future.
 
 ### Hints
-Text-and-chevron links along the bottom of the hero: Readings (chevron up, leading) and the next place's name (chevron right, trailing). 48dp minimum height, 24dp corner, Label Large in Scene White, name capped at 130dp wide. They are the in-scene navigation and the reason there is no bottom bar.
+Text-and-chevron links along the bottom of the hero: previous place's name (flipped chevron right, leading), Forecast (chevron up, centre), and next place's name (chevron right, trailing). 48dp minimum height, 24dp corner, Label Large in Scene White, name capped at 130dp wide. They are the in-scene navigation and the reason there is no bottom bar.
 
-### Freshness line
-A short vertical stroke before any reading: solid is measured, dashed is modelled, short (half height) is stale. Never colour alone. Colour follows the surrounding text (white on scene, soft slate in the legend).
+### Freshness indicators (`FreshnessLine` and `StatusIcon`)
+Freshness is never encoded by colour alone:
+- **`FreshnessLine`** (`Glyphs.kt`): a short vertical stroke used in the Settings freshness key — solid is measured, dashed is estimated, short (half height) is stale.
+- **`StatusIcon`** (`ReadingComponents.kt`): a circle glyph beside reading rows — filled centre dot is measured (`Live`, white), dashed circle is estimated (`Model`, `RainBlue`), clock hands is delayed (`Delayed`, amber `#FFBD65`), horizontal bar is out of date (`Stale`, faint slate).
+
+### Info sheets (`InfoSheet`)
+Material 3 `ModalBottomSheet` (`#16192B`, 28dp top corners) used only for secondary explanations: `RangeHelp` (multi-day temperature range bar legend), `ReadingsInfo` (freshness icon key and active sources), and `IndexScale` (Air quality / UV band breakdowns).
 
 ### Page dots
-Capsules, 7dp tall; the active one is 22dp wide and 0.95 white, others 7dp at 0.65. Sprung width change.
+Capsules, 7dp tall; the active one is 22dp wide and 0.95 white, others 7dp at 0.65, plus a pill indicator showing `Places` on page 0 or `N / count` on place pages. Sprung width change.
 
 ### Reading row
 Freshness line, station name (Body Large), source and age (Label Medium, soft slate), value right-aligned (Title Large). Grouped by kind (temperature, rain, air, UV, humidity), measured before modelled inside a group. Rows are information, not buttons. A sources footer lists only the sources present.
@@ -250,11 +255,11 @@ Freshness line, station name (Body Large), source and age (Label Medium, soft sl
 ### Hourly strip
 Columns 58dp wide: hour, drawn sky glyph (34dp), temperature, then a 56dp slot containing a rain bar that grows from 6dp to 56dp by amount up to 4 mm, and its mm label. Dry hours show a 2dp hairline.
 
-### Add place (page)
-A full-page overlay in the night gradient (#16204A, Night Ink, Ink). Title and 48dp Close at top, a pill search field (28dp) with drawn search glyph and coral focus, then either the user's places (each row is not a button; a separate 48dp coral Remove, and the last place has none and says to keep at least one) or search results. Loading uses the Material 3 Expressive LoadingIndicator in white.
+### Places (page 0)
+The leftmost page of the `HorizontalPager` over the dimmed active sky. Hosts `PullToRefreshBox`, an optional `"Use my location"` row, the pill search field (28dp, drawn search glyph, coral focus), local saved matches plus Open-Meteo search results, saved place rows (tap to open, drag grip to reorder, swipe left to remove with a 5-second coral `Undo` bar; the last place cannot be removed), and a link to **Settings** (units, motion mode, freshness bars, about/licences). Loading uses the Material 3 Expressive `LoadingIndicator` in white.
 
 ### Loading and error
-LoadingIndicator (M3 Expressive, morphing shape), white, 44dp in the top-right while refreshing, 72dp centred with a line of copy on first load. The error state is one title, one body line and a coral Retry button, 52dp high. A failed refresh with cached data shows an Offline pill (scrim-black 0.5, 16dp) below the dots.
+`LoadingIndicator` (M3 Expressive, morphing shape), white, 44dp in the top-right while refreshing, 72dp centred with a line of copy on first load. `PullToRefreshBox` is wired on both `PlacesScreen` and each `PlacePage`. The error state is one title, one body line and a coral Retry button, 52dp high. A failed refresh or disconnected device with cached data shows an Offline pill (with `Glyph.Offline`) below the dots.
 
 ### The Sky Scene (signature)
 Canvas stack, painted back to front: vertical gradient; stars (70, twinkling, at night except in rain and thunder); sun with rotating rays and pulsing glow, or a cratered moon; parallax cloud silhouettes (2 to 9, count by condition; near clouds move faster and drift with wind); rain (70 to 260 streaks by mm/h, slanted by wind) with ground ripples when heavy; snow (90 flakes); lightning on a 7.5s cycle with a two-pulse flash and a jagged bolt; haze veil scaled by PSI; two skyline layers (windows lit at night, twinkling); bottom reading scrim. Palettes animate between conditions in 900ms. The shift value from the pager drives parallax in all layers.
@@ -273,7 +278,7 @@ Canvas stack, painted back to front: vertical gradient; stars (70, twinkling, at
 
 ### Don't:
 - **Don't** put weather data on a flat card over a flat background; the sky is the surface.
-- **Don't** add a bottom navigation bar or bottom sheet; navigation is the pager, the readings scroll, and the hints.
+- **Don't** add a bottom navigation bar; use `InfoSheet` (`ModalBottomSheet`) only for secondary explanations (freshness, range bars, index scales), not primary weather content.
 - **Don't** make a row a button when it holds a destructive action; the destructive control is its own labelled 48dp target.
 - **Don't** encode freshness or air level in colour alone.
 - **Don't** use stock or imported icons.
@@ -281,11 +286,8 @@ Canvas stack, painted back to front: vertical gradient; stars (70, twinkling, at
 - **Don't** imitate NEA or government branding.
 
 ### Known gaps carried by the build (not canonized as rules)
-- System sans only. No bundled display face. The craft floor refuses a system display face for an own-world; the 92sp Light numeral and all headings carry this defect. Do not treat Roboto as the brand voice.
-- The legend (three sentences) sits above the first reading and pushes the data down.
-- The skyline still shows behind the readings text, despite the 0.72 dim.
-- Hero Live/Stale threshold (10 minutes) differs from per-row freshness logic.
-- Age text does not tick; no Undo on Remove; no previous-place hint.
-- Reduced motion is gated only on animator scale 0; lightning is not softened for reduced motion.
-- Not built: alerts, map, dengue, units toggle, tablet layout, other-country adapters.
+- System sans only. No bundled display face yet (approved: bundle **Space Grotesk**, SIL OFL 1.1, for the 92sp hero numeral).
+- Several UI strings remain hardcoded in Kotlin (`HomeForecast.kt`, `ReadingComponents.kt`, `Headline.kt`, `HomeViewModel.kt`); approved to move to `strings.xml` before Chinese localization.
+- Lightning flashes are not yet disabled under `MotionMode.Calm` / reduced motion (approved direction: disable completely).
+- Not built yet (future scope): rain map, push notifications/alerts, tablet layouts, dengue clusters, other-country adapters.
 - The finish review had no detector run and the build has no raster assets (code-led, no generated images).

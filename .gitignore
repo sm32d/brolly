@@ -30,5 +30,6 @@ Thumbs.db
 .impeccable/questions/
 .impeccable/config.local.json
 /.agents/skills/impeccable/
+/.agents/skills/agent-ready/
 /.codex/
 /AUDIT.md

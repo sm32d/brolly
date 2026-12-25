@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "agent-ready": {
+      "commit": "ddc0c6f56a52ebecfa15302a47e20c21bcf34cee",
+      "computedHash": "224a8005903cd6dcb86e8725a63ebd9b5a028d53712d7eba2571615c2a45d73e",
+      "skillPath": "plugin/skills/agent-ready/SKILL.md",
+      "source": "ugurozpinar/agent-ready",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
