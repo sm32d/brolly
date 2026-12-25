@@ -312,8 +312,8 @@ private fun PlacePage(
                             place, w, nextName, onNext, prevName, onPrev,
                             onReadings = { kind ->
                                 val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
-                                // Three fixed rows surround the groups: heading, legend and sources.
-                                val heading = list.layoutInfo.totalItemsCount - groups.size - 3
+                                // The heading and bottom spacer surround the reading rows.
+                                val heading = list.layoutInfo.totalItemsCount - groups.size - 2
                                 val target = heading + groups.indexOf(kind.orEmpty()) + 1
                                 scope.launch {
                                     moveTo(target.coerceAtLeast(1), -heightPx.toInt() / 8)

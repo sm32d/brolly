@@ -115,7 +115,7 @@ fun FreshnessLine(freshness: Freshness, color: Color, modifier: Modifier = Modif
                 color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Butt,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())),
             )
-            Freshness.Stale -> drawLine(color, Offset(x, size.height * 0.5f), Offset(x, size.height), w, StrokeCap.Round)
+            Freshness.Stale -> drawLine(color, Offset(x, size.height * 0.25f), Offset(x, size.height * 0.75f), w, StrokeCap.Round)
         }
     }
 }

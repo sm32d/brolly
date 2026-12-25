@@ -107,7 +107,7 @@ private fun ForecastToggle(hourly: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun HourlyStrip(hours: List<HourPoint>, zone: String?) {
+private fun HourlyStrip(hours: List<HourPoint>, zone: String?, saved: Boolean) {
     val ctx = LocalContext.current
     BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
         val state = rememberLazyListState()
@@ -132,17 +132,17 @@ private fun HourlyStrip(hours: List<HourPoint>, zone: String?) {
                     }
                 },
         ) {
-            itemsIndexed(hours, key = { index, h -> if (index == 0) -1L else h.timeMs }) { index, hour ->
+            itemsIndexed(hours, key = { index, h -> if (!saved && index == 0) -1L else h.timeMs }) { index, hour ->
                 Column(
                     Modifier.width(width).clip(RoundedCornerShape(16.dp))
-                        .background(if (index == 0) OnScene.copy(alpha = .08f) else Color.Transparent)
+                        .background(if (!saved && index == 0) OnScene.copy(alpha = .08f) else Color.Transparent)
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (index == 0) stringResource(R.string.sheet_now) else clock(ctx, zone, hour.timeMs),
+                    Text(if (!saved && index == 0) stringResource(R.string.sheet_now) else clock(ctx, zone, hour.timeMs),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium),
-                        color = if (index == 0) OnScene else Soft)
+                            fontWeight = if (!saved && index == 0) FontWeight.Bold else FontWeight.Medium),
+                        color = if (!saved && index == 0) OnScene else Soft)
                     SkyGlyph(hour.sky, hour.isDay, Modifier.padding(vertical = 8.dp), 32.dp)
                     Text(Fmt.tempInt(hour.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
                     Text(hour.rainChance?.let { "$it%" } ?: "–", style = MaterialTheme.typography.labelMedium, color = RainBlue)
@@ -166,6 +166,10 @@ internal fun PlaceWeather.homeHours(now: Long): List<HourPoint> {
 }
 
 internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<OutlookPeriod>, hours: List<HourPoint>): Pair<String, String> {
+    if (now - w.fetchedAtMs >= 3_600_000L) {
+        val age = ageText(c, ((now - w.fetchedAtMs) / 60_000L).toInt())
+        return (if (hours.isEmpty() && periods.isEmpty()) "Saved weather" else "Saved forecast") to "Last update $age."
+    }
     val rain = w.readings.firstOrNull { it.kind == "rain" }
     if (w.active("rain", now) && w.rainMmH >= .1 && w.sky == Sky.Snow) {
         return "Snowing now" to if (rain?.modelled == true) "Snow forecast now." else "Snow is falling now."
@@ -185,7 +189,7 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
             wet.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() } + " " + c.getString(wet.label(now)).lowercase() + "."
         return "No brolly needed for now" to "No rain in the regional outlook."
     }
-    if (now - w.fetchedAtMs >= 3_600_000L || hours.isEmpty())
+    if (hours.isEmpty())
         return "Forecast unavailable" to "Last update " + ageText(c, ((now - w.fetchedAtMs) / 60000).toInt()) + "."
     // Prefer the first likely shower over a lower-risk hour earlier in the day.
     val likely = hours.firstOrNull { (it.rainChance ?: 0) >= 60 || (it.rainChance == null && it.rainMm >= .2) }
@@ -212,7 +216,8 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
 internal fun HomeForecast(w: PlaceWeather, now: Long) {
     val ctx = LocalContext.current
     val periods = w.regionalPeriods(now)
-    val hours = if (now - w.fetchedAtMs < 3_600_000L) w.homeHours(now) else emptyList()
+    val saved = now - w.fetchedAtMs >= 3_600_000L
+    val hours = if (saved) w.futureHours(now) else w.homeHours(now)
     var preferHourly by rememberSaveable(w.placeId) { mutableStateOf(false) }
     val hourly = periods.isEmpty() || (preferHourly && hours.isNotEmpty())
     // Viewing model hours leaves the local NEA recommendation in place.
@@ -230,6 +235,7 @@ internal fun HomeForecast(w: PlaceWeather, now: Long) {
             FlowRow(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
                 val heading = when {
                     !hourly -> if (periods.any { it.startsTomorrow(now) }) "Outlook" else "Today"
+                    saved -> "Upcoming hours"
                     hours.size == 24 && periods.isNotEmpty() -> "24 hours"
                     hours.size == 24 -> stringResource(R.string.sheet_next_24)
                     hours.size == 1 -> "This hour"
@@ -244,6 +250,6 @@ internal fun HomeForecast(w: PlaceWeather, now: Long) {
                 ForecastToggle(hourly) { preferHourly = it }
             }
         }
-        if (hourly) HourlyStrip(hours, w.zone) else RegionalStrip(periods, now)
+        if (hourly) HourlyStrip(hours, w.zone, saved) else RegionalStrip(periods, now)
     }
 }

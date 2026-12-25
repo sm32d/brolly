@@ -89,11 +89,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.hereEnabled && !Locator.hasPermission(getApplication())) disableHere()
             val here = if (repo.hereEnabled) repo.loadHere() else null
             val list = listOfNotNull(here) + repo.loadPlaces()
+            // Cache first: the app is usable before any request returns.
+            list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
             _places.value = list
             _loaded.value = true
             if (repo.hereEnabled) _here.value = HereStatus.Locating
-            // Cache first: the app is usable before any request returns.
-            list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
             list.sortedBy { it.id != visible }.forEach { refresh(it.id, force = true, feedback = false) }
             ready = true
             locate(force = true)

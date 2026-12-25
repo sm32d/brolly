@@ -75,6 +75,17 @@ class WeatherTest {
         assertEquals((1..24).toList(), w.homeHours(now + 3600000L).map { it.rainChance })
     }
 
+    @Test fun savedForecastAvoidsLiveAdviceAndExpiredHours() {
+        val old = weather.copy(fetchedAtMs = now, hours = (1..3).map {
+            HourPoint(now + it * 3600000L, 25.0, 0.0, Sky.Clear, true)
+        })
+        val later = now + 3600000L
+        val upcoming = old.futureHours(later)
+        assertEquals(listOf(now + 7200000L, now + 10800000L), upcoming.map { it.timeMs })
+        assertEquals("Saved forecast", advice(context, old, later, emptyList(), upcoming).first)
+        assertEquals("Saved weather", advice(context, old, now + 10800000L, emptyList(), emptyList()).first)
+    }
+
     @Test fun snowAdviceDoesNotSayBrolly() {
         // Falling now, and forecast later: neither is umbrella weather.
         assertEquals("Snowing now", advice(context, weather, now, emptyList(), emptyList()).first)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -37,11 +36,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,10 +55,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.brolly.R
 import app.brolly.data.AirQuality
@@ -88,7 +82,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val Soft = Color(0xFFC3CBE0)
-private val Faint = Color(0xFF8F9ABF)
+internal val Faint = Color(0xFF8F9ABF)
 internal val Hair = Color.White.copy(alpha = 0.14f)
 internal val RainBlue = Color(0xFF9CC7FF)
 
@@ -103,9 +97,7 @@ fun rememberNow(): Long {
 private val HERO_KINDS = setOf("temp", "rain", "air", "uv")
 
 /**
- * The second half of a place's page. No card and no sheet: the sky carries on behind it, dimmed,
- * and the content is set straight onto it like the hero above. Each reading is one summary line;
- * tap it to compare the stations behind it.
+ * Forecast and reading rows share the home list so shortcuts can scroll directly to a metric.
  */
 fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Unit, onPin: (String, String) -> Unit, highlight: String?) {
     val groups = weather.readings
@@ -149,45 +141,58 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
     }.take(6)
     if (upcoming.isNotEmpty()) item(key = "d-days") {
         Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
-            SectionTitle(stringResource(R.string.daily_forecast), if (weather.neaDays) "NEA" else "Open-Meteo")
-            Spacer(Modifier.height(10.dp))
             val rangeMin = upcoming.minOf { it.lowC }
             val rangeMax = upcoming.maxOf { it.highC }
+            var explain by remember(place.id) { mutableStateOf(false) }
+            SectionTitle(stringResource(R.string.daily_forecast), if (weather.neaDays) "NEA" else "Open-Meteo") {
+                InfoButton("Explain temperature ranges") { explain = true }
+            }
+            if (explain) RangeHelp(upcoming, rangeMin, rangeMax) { explain = false }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.End) {
+                Text("Low", Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    style = MaterialTheme.typography.labelMedium, color = Soft)
+                Spacer(Modifier.width(68.dp))
+                Text("High", Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    style = MaterialTheme.typography.labelMedium, color = Soft)
+            }
             upcoming.forEach { d -> DayRow(d, rangeMin, rangeMax) }
         }
     }
     item(key = "d-readings") {
         Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 6.dp)) {
-            SectionTitle(stringResource(R.string.action_stations))
-            // The key belongs before the data it explains, not after six rows of it.
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp)) { LegendKey() }
+            SectionTitle(stringResource(R.string.action_stations)) { ReadingsInfo(weather.readings) }
         }
     }
-    groups.forEach { (kind, rows) ->
-        item(key = "g-$kind") { ReadingGroup(place.id, kind, rows, place.pinned[kind], onPin, highlight) }
+    // Reserve one shared trailing column only where station selection exists.
+    val hasChevrons = groups.any { (kind, rows) -> order(kind) < 4 && rows.size > 1 }
+    val kinds = groups.keys.toList()
+    kinds.forEachIndexed { index, kind ->
+        val local = order(kind) < 4
+        val first = index == 0 || local != (order(kinds[index - 1]) < 4)
+        item(key = "g-$kind") {
+            Column {
+                if (first) Text(if (local) "Local conditions" else "Air & sun",
+                    Modifier.padding(start = 24.dp, top = 14.dp, bottom = 10.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall, color = Soft)
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin, highlight, hasChevrons)
+            }
+        }
     }
-    item(key = "d-legend") {
-        Text(stringResource(R.string.sheet_legend_note),
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp),
-            style = MaterialTheme.typography.labelMedium, color = Faint)
-    }
-    item(key = "d-sources") {
-        Text(
-            stringResource(
-                R.string.sheet_sources,
-                // only the sources behind the readings above, e.g. "NEA via data.gov.sg and Open-Meteo"
-                weather.readings.map { it.source }.distinct().filter { it.isNotBlank() }.let { s ->
-                    if (s.size <= 1) s.joinToString() else s.dropLast(1).joinToString(", ") + " and " + s.last()
-                },
-            ),
-            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 40.dp).navigationBarsPadding(),
-            style = MaterialTheme.typography.labelMedium, color = Faint,
-        )
+    item(key = "d-bottom") {
+        Spacer(Modifier.navigationBarsPadding().height(40.dp))
     }
 }
 
-// What a commuter asks first goes first: rain, then air, then UV.
-internal fun order(kind: String) = when (kind) { "rain" -> 0; "air" -> 1; "uv" -> 2; "temp" -> 3; "humidity" -> 4; else -> 5 }
+internal fun order(kind: String) = when (kind) {
+    "rain" -> 0
+    "temp" -> 1
+    "humidity" -> 2
+    "wind" -> 3
+    "air" -> 4
+    else -> 5
+}
 
 private fun kindRes(kind: String) = when (kind) {
     "temp" -> R.string.kind_temp
@@ -221,18 +226,9 @@ private fun DayRow(d: DayPoint, rangeMin: Double, rangeMax: Double) {
             }
             // Fixed tabular slots either side of a range bar scaled to the week, so
             // negative lows and two-digit highs still line up down the list.
-            val span = (rangeMax - rangeMin).coerceAtLeast(1.0)
-            val barWidth = 52.dp
             Text(Fmt.tempInt(d.lowC), Modifier.width(38.dp), style = MaterialTheme.typography.titleMedium,
                 color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
-            Box(Modifier.padding(horizontal = 8.dp).width(barWidth).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Hair)) {
-                val start = ((d.lowC - rangeMin) / span).toFloat().coerceIn(0f, 1f)
-                val width = ((d.highC - d.lowC) / span).toFloat().coerceIn(0.08f, 1f)
-                Box(
-                    Modifier.offset(x = barWidth * start).width(barWidth * width).height(4.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(RainBlue.copy(alpha = 0.75f)),
-                )
-            }
+            TemperatureTrack(d, rangeMin, rangeMax, Modifier.padding(horizontal = 8.dp).width(52.dp).height(4.dp))
             Text(Fmt.tempInt(d.highC), Modifier.width(38.dp), style = MaterialTheme.typography.titleMedium,
                 color = OnScene, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
         }
@@ -240,32 +236,14 @@ private fun DayRow(d: DayPoint, rangeMin: Double, rangeMax: Double) {
 }
 
 @Composable
-private fun SectionTitle(text: String, source: String? = null) {
+private fun SectionTitle(text: String, source: String? = null, help: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = OnScene)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = OnScene)
+            help()
+        }
         if (source != null) Text(source, Modifier.widthIn(max = 158.dp),
             style = MaterialTheme.typography.labelMedium, color = Soft, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, softWrap = false)
-    }
-}
-
-/** One line of key: four labelled bars, shown before the readings they explain. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun LegendKey() {
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        LegendItem(Freshness.Live, stringResource(R.string.legend_measured))
-        LegendItem(Freshness.Model, stringResource(R.string.legend_estimated))
-        LegendItem(Freshness.Delayed, stringResource(R.string.legend_delayed))
-        LegendItem(Freshness.Stale, stringResource(R.string.legend_stale))
-    }
-}
-
-@Composable
-private fun LegendItem(f: Freshness, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        FreshnessLine(f, Soft, height = 18.dp)
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = Soft)
     }
 }
 
@@ -304,13 +282,13 @@ private fun ValueText(r: Reading, value: String) {
     if (statusColor == null || cut < 0) {
         Text(value, style = MaterialTheme.typography.titleMedium, color = OnScene)
     } else {
-        Text(
-            buildAnnotatedString {
-                append(value.substring(0, cut + 3))
-                withStyle(SpanStyle(color = statusColor)) { append(value.substring(cut + 3)) }
-            },
-            style = MaterialTheme.typography.titleMedium, color = OnScene,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(value.substring(0, cut), style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(
+                value.substring(cut + 3).replaceFirstChar { it.uppercase() },
+                style = MaterialTheme.typography.labelMedium, color = statusColor,
+            )
+        }
     }
 }
 
@@ -319,7 +297,7 @@ private fun ValueText(r: Reading, value: String) {
  * a tap opens them with distance and age. The station behind the hero's number is tagged "Shown above".
  */
 @Composable
-private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pinned: String?, onPin: (String, String) -> Unit, highlight: String?) {
+private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pinned: String?, onPin: (String, String) -> Unit, highlight: String?, hasChevrons: Boolean) {
     val ctx = LocalContext.current
     val now = rememberNow()
     var open by androidx.compose.runtime.saveable.rememberSaveable(placeId, kind) { mutableStateOf(false) }
@@ -347,10 +325,10 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     val yourPick = stringResource(R.string.your_pick)
     val nearestTag = stringResource(R.string.nearest)
     val toggleLabel = if (open) stringResource(R.string.hide_stations) else stringResource(R.string.show_stations, rows.size)
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else 180f, androidx.compose.animation.core.tween(220), label = "chev")
+    val calm = app.brolly.ui.scene.rememberReducedMotion()
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else 180f, androidx.compose.animation.core.tween(if (calm) 0 else 220), label = "chev")
 
     val requester = remember { BringIntoViewRequester() }
-    val calm = app.brolly.ui.scene.rememberReducedMotion()
     val expanded = remember { androidx.compose.animation.core.MutableTransitionState(open && multi) }
     expanded.targetState = open && multi
     var requested by remember { mutableStateOf(false) }
@@ -361,30 +339,21 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
             requested = false
         }
     }
-    val stacked = LocalDensity.current.fontScale > 1.25f
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun select(station: String) {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        onPin(kind, station)
+    }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester).background(if (highlight == kind) Coral.copy(alpha = 0.16f) else Color.Transparent)) {
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 76.dp)
-                .then(if (multi) Modifier.clickable(onClickLabel = toggleLabel) { open = !open; requested = open } else Modifier)
+        ReadingSummary(primary, label, value, f == Freshness.Stale, multi, hasChevrons, turn,
+            when {
+                pinLost -> "Preferred station unavailable"
+                picked -> yourPick
+                else -> null
+            },
+            Modifier.then(if (multi) Modifier.clickable(onClickLabel = toggleLabel) { open = !open; requested = open } else Modifier)
                 .semantics(mergeDescendants = true) { contentDescription = "$label $value, $sub, ${f.name}" }
-                .padding(start = 24.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FreshnessLine(f, OnScene, height = 40.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleLarge, color = OnScene)
-                if (stacked) ValueText(primary, value)
-                if (pinLost) Text("Preferred station unavailable", style = MaterialTheme.typography.labelMedium, color = Soft)
-                Text(sub.replace(" · ", " ·\u00a0"), style = MaterialTheme.typography.labelMedium, color = Soft)
-                if (picked) ShownTag(yourPick, Modifier.padding(top = 4.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            if (!stacked) ValueText(primary, value)
-            // Reserve the chevron slot on single-station rows too, so values share one right edge.
-            if (multi) GlyphIcon(Glyph.ChevronUp, Soft, Modifier.padding(start = 6.dp).graphicsLayer { rotationZ = turn }, 20.dp) else Spacer(Modifier.width(26.dp))
-        }
+        )
         androidx.compose.animation.AnimatedVisibility(
             visibleState = expanded,
             enter = if (calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(),
@@ -392,7 +361,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
         ) {
             val canPin = kind in setOf("temp", "rain", "humidity", "wind")
             // reordering after a pick cross-fades instead of jumping
-            androidx.compose.animation.Crossfade(targetState = rows.map { it.station }, animationSpec = androidx.compose.animation.core.tween(220), label = "stations") { order ->
+            androidx.compose.animation.Crossfade(targetState = rows.map { it.station }, animationSpec = androidx.compose.animation.core.tween(if (calm) 0 else 220), label = "stations") { order ->
                 val ordered = order.mapNotNull { n -> rows.firstOrNull { it.station == n } }
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (canPin) Text(
@@ -408,18 +377,18 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
                             else -> null
                         }
                         // the first row drives the hero; tapping it again does nothing, tapping another picks it
-                        StationRow(ctx, r, now, tag = tag, onPick = if (canPin && i > 0) ({ onPin(kind, r.station) }) else null)
+                        StationRow(ctx, r, now, tag = tag, onPick = if (canPin && i > 0) ({ select(r.station) }) else null)
                     }
                     if (canPin && pinned != null) Text(
                         stringResource(R.string.use_nearest),
                         Modifier.padding(start = 44.dp, top = 4.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable { onPin(kind, "") }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+                            .clickable { select("") }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
                         style = MaterialTheme.typography.labelLarge, color = OnScene,
                     )
                 }
             }
         }
-        if (open && multi) Spacer(Modifier.navigationBarsPadding().height(12.dp))
+        if (open && multi) Spacer(Modifier.height(12.dp))
     }
 }
 
@@ -438,10 +407,10 @@ private fun StationRow(ctx: android.content.Context, r: Reading, now: Long, tag:
             .padding(start = 44.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FreshnessLine(f, OnScene, height = 30.dp)
+        StatusIcon(f, 16.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(r.station, style = MaterialTheme.typography.titleSmall, color = OnScene, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(r.station, style = MaterialTheme.typography.titleSmall, color = OnScene)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(sub, style = MaterialTheme.typography.labelMedium, color = Soft)
                 if (tag != null) ShownTag(tag, Modifier.padding(start = 8.dp))

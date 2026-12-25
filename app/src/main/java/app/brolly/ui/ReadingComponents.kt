@@ -1,0 +1,372 @@
+package app.brolly.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import app.brolly.data.*
+import kotlin.math.roundToInt
+
+@Composable
+internal fun InfoButton(label: String, click: () -> Unit) {
+    IconButton(onClick = click, modifier = Modifier.semantics { contentDescription = label }) {
+        Canvas(Modifier.size(19.dp)) {
+            drawCircle(Soft, size.width * .45f, style = Stroke(1.5.dp.toPx()))
+            drawCircle(Soft, 1.dp.toPx(), Offset(center.x, size.height * .31f))
+            drawLine(Soft, center, Offset(center.x, size.height * .7f), 1.7.dp.toPx(), StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: () -> Unit) {
+    InfoSheet("Temperature range", close) {
+        val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+        val calm = app.brolly.ui.scene.rememberReducedMotion()
+        LaunchedEffect(calm) {
+            if (!calm) progress.animateTo(1f, tween(480))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            days.take(3).forEach { day ->
+                val date = java.time.Instant.ofEpochMilli(day.dayStartMs)
+                    .atOffset(java.time.ZoneOffset.ofTotalSeconds(day.offsetS))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+                        Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.titleSmall, color = OnScene)
+                    Text(Fmt.tempInt(day.lowC), Modifier.width(52.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.titleMedium, color = Soft)
+                    TemperatureTrack(day, low, high, Modifier.weight(1f).padding(horizontal = 12.dp).height(6.dp),
+                        if (calm) 1f else progress.value)
+                    Text(Fmt.tempInt(day.highC), Modifier.width(52.dp), style = MaterialTheme.typography.titleMedium, color = OnScene)
+                }
+            }
+        }
+        HorizontalDivider(color = Hair)
+        Explanation("All forecast days", "The gray line runs from the lowest low (${Fmt.tempInt(low)}) to the highest high (${Fmt.tempInt(high)}).") {
+            RangeKey(Soft.copy(alpha = .55f))
+        }
+        Explanation("One day", "Blue runs from that day’s low to its high. A longer line means a bigger temperature change.") {
+            RangeKey(RainBlue)
+        }
+    }
+}
+
+@Composable
+internal fun TemperatureTrack(day: DayPoint, low: Double, high: Double, modifier: Modifier, progress: Float = 1f) {
+    Canvas(modifier) {
+        val span = high - low
+        val radius = size.height / 2
+        fun x(temp: Double) = if (span <= 0) center.x else
+            radius + (size.width - size.height) * ((temp - low) / span).toFloat().coerceIn(0f, 1f)
+        val start = x(day.lowC)
+        drawLine(Soft.copy(alpha = .24f), Offset(radius, center.y), Offset(size.width - radius, center.y),
+            size.height, StrokeCap.Round)
+        drawLine(RainBlue, Offset(start, center.y), Offset(start + (x(day.highC) - start) * progress, center.y),
+            size.height, StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun RangeKey(color: Color) {
+    Box(Modifier.size(24.dp, 5.dp).background(color, RoundedCornerShape(3.dp)))
+}
+
+private val ChevronColumn = 26.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoSheet(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+    ModalBottomSheet(onDismissRequest = close, containerColor = Color(0xFF16192B),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Soft.copy(alpha = .45f)) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text(title, Modifier.semantics { heading() }, color = OnScene, style = MaterialTheme.typography.titleLarge)
+            body()
+        }
+    }
+}
+
+@Composable
+private fun Explanation(title: String, detail: String, icon: @Composable () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = Soft)
+        }
+    }
+}
+
+@Composable
+internal fun ReadingsInfo(readings: List<Reading>) {
+    var show by remember { mutableStateOf(false) }
+    InfoButton("About readings") { show = true }
+    if (show) InfoSheet("About readings", { show = false }) {
+        Explanation("Measured", "A station or regional monitor recorded this value.") { StatusIcon(Freshness.Live) }
+        Explanation("Estimated", "A forecast model calculated this value.") { StatusIcon(Freshness.Model) }
+        Explanation("Delayed", "The rain gauge hasn’t sent its next update yet.") { StatusIcon(Freshness.Delayed) }
+        Explanation("Out of date", "The last reading may no longer reflect current conditions.") { StatusIcon(Freshness.Stale) }
+        val sources = readings.map { it.source }.filter { it.isNotBlank() }.distinct()
+        if (sources.isNotEmpty()) {
+            HorizontalDivider(color = Hair)
+            Text(androidx.compose.ui.res.stringResource(app.brolly.R.string.sheet_sources, sources.joinToString(" and ")),
+                style = MaterialTheme.typography.labelLarge, color = Soft)
+        }
+    }
+}
+
+@Composable
+internal fun StatusIcon(status: Freshness, diameter: Dp = 22.dp) {
+    val color = when (status) {
+        Freshness.Live -> OnScene
+        Freshness.Model -> RainBlue
+        Freshness.Delayed -> Color(0xFFFFBD65)
+        Freshness.Stale -> Faint
+    }
+    Canvas(Modifier.size(diameter)) {
+        val unit = size.width / 22f
+        val stroke = 1.7f * unit
+        val dash = if (status == Freshness.Model) PathEffect.dashPathEffect(floatArrayOf(4f * unit, 3f * unit)) else null
+        drawCircle(color, size.width * .43f, style = Stroke(stroke, pathEffect = dash))
+        when (status) {
+            Freshness.Live -> drawCircle(color, 3f * unit)
+            Freshness.Model -> Unit
+            Freshness.Delayed -> {
+                drawLine(color, center, center - Offset(0f, 5f * unit), stroke, StrokeCap.Round)
+                drawLine(color, center, center + Offset(3f * unit, 2f * unit), stroke, StrokeCap.Round)
+            }
+            Freshness.Stale -> drawLine(color, center - Offset(4f * unit, 0f), center + Offset(4f * unit, 0f), stroke, StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+private fun MetricIcon(kind: String) {
+    val tint = when (kind) {
+        "temp" -> Coral
+        "wind" -> Color(0xFFC6B7FC)
+        "air" -> Color(0xFF8ADAB8)
+        "uv" -> Color(0xFFFFD586)
+        "humidity" -> Color(0xFF97DBEF)
+        else -> RainBlue
+    }
+    Canvas(Modifier.size(24.dp)) {
+        val u = size.width / 24
+        val pen = Stroke(1.7f*u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun line(x: Int, y: Int, a: Int, b: Int) =
+            drawLine(tint, Offset(x*u,y*u), Offset(a*u,b*u), pen.width, StrokeCap.Round)
+        fun path(block: Path.() -> Unit) = drawPath(Path().apply(block), tint, style = pen)
+        when (kind) {
+            "uv" -> {
+                drawCircle(tint, 4.5f*u, style = pen)
+                repeat(8) { rotate(it*45f) { line(12,2,12,4) } }
+            }
+            "humidity" -> path {
+                moveTo(12*u,2*u)
+                cubicTo(9*u,6*u,5*u,10*u,5*u,15*u)
+                cubicTo(5*u,24*u,19*u,24*u,19*u,15*u)
+                cubicTo(19*u,10*u,15*u,6*u,12*u,2*u)
+                moveTo(8*u,15*u); quadraticTo(8*u,17*u,10*u,18*u)
+            }
+            "temp" -> {
+                path {
+                    moveTo(9*u,13*u); lineTo(9*u,5*u)
+                    cubicTo(9*u,u,15*u,u,15*u,5*u); lineTo(15*u,13*u)
+                    cubicTo(21*u,19*u,12*u,25*u,8*u,20*u)
+                    quadraticTo(5*u,16*u,9*u,13*u)
+                }
+                line(12,9,12,17); drawCircle(tint,2*u,Offset(12*u,17*u))
+            }
+            "rain" -> {
+                path {
+                    moveTo(6*u,14*u); cubicTo(u,14*u,u,7*u,6*u,7*u)
+                    cubicTo(8*u,u,16*u,u,18*u,7*u)
+                    cubicTo(23*u,7*u,23*u,14*u,18*u,14*u)
+                }
+                line(9,13,7,18); line(14,13,11,21); line(17,17,16,20)
+            }
+            "air" -> repeat(3) {
+                val y = (7+5*it)*u
+                path { moveTo(3*u,y); cubicTo(9*u,y-6*u,14*u,y+6*u,21*u,y) }
+            }
+            else -> {
+                path { moveTo(3*u,8*u); lineTo(11*u,8*u); cubicTo(16*u,8*u,13*u,u,10*u,4*u) }
+                path { moveTo(2*u,12*u); lineTo(19*u,12*u); cubicTo(24*u,12*u,21*u,5*u,18*u,8*u) }
+                path { moveTo(5*u,16*u); lineTo(14*u,16*u); cubicTo(19*u,16*u,16*u,23*u,13*u,20*u) }
+            }
+        }
+    }
+}
+
+private val tones = listOf(0xFF80DBA1, 0xFFFFD783, 0xFFFFA371, 0xFFFF8089, 0xFFC6A0FA).map { Color(it) }
+
+@Composable
+private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: Boolean) {
+    val uv = r.kind == "uv"
+    val ctx = LocalContext.current
+    val limits = if (uv) listOf(0,3,6,8,11) else listOf(0,51,101,201,301)
+    val labels = if (uv) UvBand.entries.map { uvLabel(ctx,it) } else AirBand.entries.map { airLabel(ctx,it) }
+    val value = if (uv) r.value else r.value.roundToInt().toDouble()
+    val band = if (uv) uvBand(value).ordinal else AirQuality(value.toInt(), r.unit, r.source, r.observedAtMs).band().ordinal
+    val next = limits.getOrNull(band+1)
+    val fraction = if (next == null) .5f else ((value-limits[band])/(next-limits[band])).toFloat().coerceIn(0f,1f)
+    var show by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Explain $title scale") { show = true }
+        .padding(horizontal = 24.dp, vertical = 12.dp)
+        .padding(end = if (hasChevrons) ChevronColumn else 0.dp)) {
+        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MetricIcon(r.kind)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
+                if (stacked) IndexValue(uv, value, stale, labels[band], tones[band], Alignment.Start)
+                ReadingSource(r, stale)
+            }
+            if (!stacked) {
+                Spacer(Modifier.width(8.dp))
+                IndexValue(uv, value, stale, labels[band], tones[band], Alignment.End)
+            }
+        }
+        BandTrack(band, fraction, stale, Modifier.padding(start = 36.dp, top = 8.dp))
+    }
+    if (show) InfoSheet(title, { show = false }) {
+        val number = if (uv) "%.1f".format(value) else value.toInt().toString()
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MetricIcon(r.kind)
+                Spacer(Modifier.width(12.dp))
+                ReadingNumber(number, stale)
+                Spacer(Modifier.width(12.dp))
+                Text(labels[band].replaceFirstChar { it.uppercase() }, color = if (stale) Soft else tones[band],
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            ReadingSource(r, stale)
+            BandTrack(band, fraction, stale)
+            Text(if (uv) "Higher values mean stronger ultraviolet radiation." else
+                "Higher values mean more air pollution.", style = MaterialTheme.typography.bodyMedium, color = Soft)
+        }
+        HorizontalDivider(color = Hair)
+        limits.forEachIndexed { i, low ->
+            val high = limits.getOrNull(i+1)
+            val range = when {
+                high == null -> "$low+"
+                uv -> "$low to under $high"
+                else -> "$low–${high-1}"
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                RangeKey(tones[i])
+                Spacer(Modifier.width(14.dp))
+                Text(labels[i].replaceFirstChar { it.uppercase() }, Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = if (i == band) OnScene else Soft,
+                    fontWeight = if (i == band) FontWeight.Bold else FontWeight.Normal)
+                Text(range, style = MaterialTheme.typography.titleSmall, color = OnScene)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BandTrack(band: Int, fraction: Float, stale: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(12.dp)) {
+        val gap = 5.dp.toPx()
+        val width = (size.width - gap * 4) / 5
+        val radius = 2.dp.toPx()
+        tones.forEachIndexed { i, tone ->
+            val left = (width + gap) * i
+            val color = if (stale) Soft else tone
+            drawLine(color.copy(alpha = if (i == band) 1f else .35f),
+                Offset(left+radius,center.y), Offset(left+width-radius,center.y),radius*2,StrokeCap.Round)
+            if (i == band) {
+                val point = Offset(left + radius + (width-2*radius)*fraction, center.y)
+                drawCircle(Color(0xFF16192B),6.dp.toPx(),point)
+                drawCircle(color,4.dp.toPx(),point)
+            }
+        }
+    }
+}
+
+@Composable
+private fun IndexValue(uv: Boolean, value: Double, stale: Boolean, label: String, tone: Color, alignment: Alignment.Horizontal) {
+    Column(horizontalAlignment = alignment) {
+        ReadingNumber(if (uv) "%.1f".format(value) else value.toInt().toString(), stale)
+        Text(label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium,
+            color = if (stale) Soft else tone)
+    }
+}
+
+@Composable
+private fun ReadingSource(r: Reading, stale: Boolean) {
+    val ctx = LocalContext.current
+    val now = rememberNow()
+    val status = r.freshness(now)
+    val name = if (r.modelled) "Estimated" else r.station.removeSuffix(" Meteorological Station")
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.padding(top = 1.dp)) { StatusIcon(status, 14.dp) }
+        Text(buildAnnotatedString {
+            append(name)
+            if (stale) append(" · Out of date")
+            append(" · ")
+            val ageColor = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
+            withStyle(SpanStyle(color = ageColor)) { append(r.ageLabel(ctx, now)) }
+        }, style = MaterialTheme.typography.labelMedium, color = Soft)
+    }
+}
+
+@Composable
+private fun ReadingNumber(value: String, stale: Boolean) {
+    val calm = app.brolly.ui.scene.rememberReducedMotion()
+    Crossfade(value, animationSpec = tween(if (calm) 0 else 180), label = "reading") { text ->
+        val cut = text.indexOfFirst { it == ' ' || it == '%' || it == '°' }.let { if (it < 0) text.length else it }
+        Text(buildAnnotatedString {
+            append(text.take(cut))
+            withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Soft)) {
+                append(text.drop(cut).replace(' ', '\u00a0'))
+            }
+        }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold), color = if (stale) Faint else OnScene)
+    }
+}
+
+@Composable
+internal fun ReadingSummary(r: Reading, title: String, value: String, stale: Boolean,
+                            multi: Boolean, hasChevrons: Boolean, turn: Float, note: String?, modifier: Modifier) {
+    if (r.kind == "air" || r.kind == "uv") {
+        IndexScale(r, stale, title, hasChevrons)
+        return
+    }
+    Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        MetricIcon(r.kind)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
+                if (!stacked) ReadingNumber(value, stale)
+            }
+            if (stacked) ReadingNumber(value, stale)
+            ReadingSource(r, stale)
+            if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = Soft)
+        }
+        if (hasChevrons) Box(Modifier.width(ChevronColumn), contentAlignment = Alignment.CenterEnd) {
+            if (multi) GlyphIcon(Glyph.ChevronUp, Soft, Modifier.graphicsLayer { rotationZ = turn }, 18.dp)
+        }
+    }
+}
