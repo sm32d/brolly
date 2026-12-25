@@ -200,7 +200,7 @@ fun SettingsScreen(
                             Source(
                                 stringResource(R.string.about_nea_name), stringResource(R.string.about_nea_body),
                                 stringResource(R.string.about_nea_link),
-                            ) { uri.openUri("https://data.gov.sg") }
+                            ) { uri.openUri("https://data.gov.sg/open-data-licence") }
                             Note(stringResource(R.string.about_licence_title), stringResource(R.string.about_licence_body, version))
                         }
                     }

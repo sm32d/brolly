@@ -154,8 +154,8 @@
     <string name="about_openmeteo_body">Forecasts and the weather model for every place. Licensed CC BY 4.0.</string>
     <string name="about_openmeteo_link">open-meteo.com</string>
     <string name="about_nea_name">data.gov.sg</string>
-    <string name="about_nea_body">Live Singapore station readings from the National Environment Agency, under the Singapore Open Data Licence.</string>
-    <string name="about_nea_link">data.gov.sg</string>
+    <string name="about_nea_body">Contains information from NEA weather station readings, PSI, 2-hour and 24-hour forecasts, and 4-day outlook, accessed live from data.gov.sg under the Singapore Open Data Licence version 1.0.</string>
+    <string name="about_nea_link">data.gov.sg/open-data-licence</string>
     <string name="settings_bars">Reading the bars</string>
     <string name="bars_live_body">A weather station read this recently.</string>
     <string name="bars_model_body">A forecast model computed it, which is what you see where no station reports.</string>
