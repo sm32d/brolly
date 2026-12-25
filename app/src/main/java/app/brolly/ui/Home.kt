@@ -55,6 +55,9 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -108,6 +111,7 @@ fun HomeFeed(
     states: Map<String, WeatherState>,
     onPageSettled: (Place) -> Unit,
     onRetry: (Place) -> Unit,
+    onReconnect: () -> Unit,
     /** The Try again button on a page that has nothing to show: the person asked, so it is never swallowed by the refresh limit. */
     onTryAgain: (Place) -> Unit = onRetry,
     onPinStation: (Place, String, String) -> Unit = { _, _, _ -> },
@@ -118,6 +122,12 @@ fun HomeFeed(
     modifier: Modifier = Modifier,
 ) {
     if (places.isEmpty()) return
+    val offline = rememberOffline()
+    var wasOffline by remember { androidx.compose.runtime.mutableStateOf(offline) }
+    LaunchedEffect(offline) {
+        if (wasOffline && !offline) onReconnect()
+        wasOffline = offline
+    }
     // Page 0 is Places; the places themselves are pages 1..n, and the feed opens on the first of them.
     val pager = rememberPagerState(initialPage = 1, pageCount = { places.size + 1 })
     val calm = rememberReducedMotion()
@@ -161,6 +171,7 @@ fun HomeFeed(
             PlacePage(
                 place = place,
                 state = state,
+                offline = offline,
                 shift = offset.coerceIn(-1f, 1f),
                 visible = abs(offset) < 1f,
                 settled = page == pager.settledPage && abs(pager.currentPageOffsetFraction) < 0.01f,
@@ -206,6 +217,7 @@ fun HomeFeed(
 private fun PlacePage(
     place: Place,
     state: WeatherState,
+    offline: Boolean,
     shift: Float,
     visible: Boolean,
     settled: Boolean,
@@ -294,7 +306,7 @@ private fun PlacePage(
             indicator = {
                 // Same spot as the corner spinner (TopStatus), which takes over once the refresh runs, so the
                 // spinner never jumps from one place to another. This part only fades in as the finger pulls.
-                if (!state.loading && pull.distanceFraction > 0f) Box(
+                if (!offline && !state.loading && pull.distanceFraction > 0f) Box(
                     Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp)
                         .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
                 ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
@@ -310,6 +322,7 @@ private fun PlacePage(
                     } else {
                         Info(
                             place, w, nextName, onNext, prevName, onPrev,
+                            showAge = state.failed || offline,
                             onReadings = { kind ->
                                 val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
                                 // The heading and bottom spacer surround the reading rows.
@@ -323,8 +336,7 @@ private fun PlacePage(
                             onDetails = { scope.launch { moveTo(1) } },
                             modifier = Modifier.align(Alignment.BottomStart)
                                 .padding(top = skySpace)
-                                .onSizeChanged { infoHeight.intValue = it.height }
-                                .heightIn(min = viewportHeight * .62f),
+                                .onSizeChanged { infoHeight.intValue = it.height },
                         )
                     }
                 }
@@ -341,7 +353,7 @@ private fun PlacePage(
                     drawRect(Brush.verticalGradient(0f to Color(0xFF05060F).copy(alpha = maxOf(0.34f, 0.97f * depth)), 0.4f to Color(0xFF05060F).copy(alpha = 0.92f * depth), 1f to Color.Transparent))
                 },
         )
-        TopStatus(state, w, Modifier.align(Alignment.TopEnd))
+        TopStatus(state, offline, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -355,6 +367,7 @@ private fun Info(
     onNext: () -> Unit,
     prevName: String?,
     onPrev: () -> Unit,
+    showAge: Boolean,
     onDetails: () -> Unit,
     onReadings: (String?) -> Unit,
     modifier: Modifier,
@@ -380,7 +393,20 @@ private fun Info(
             }
             val sub = listOf(place.region, place.country).filter { it.isNotBlank() }.joinToString(", ")
                 .ifEmpty { if (place.id == app.brolly.data.Locator.HERE_ID) stringResource(R.string.here_label) else "" }
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelMedium, color = OnSceneSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val showUpdated = showAge || now - w.fetchedAtMs >= 3_600_000L
+            if (sub.isNotEmpty() || showUpdated) {
+                Row(Modifier.padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (sub.isNotEmpty()) Text(sub, Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.labelMedium, color = OnSceneSoft,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (showUpdated) {
+                        val minutes = ((now - w.fetchedAtMs) / 60_000L).toInt()
+                        val updated = stringResource(R.string.weather_updated, ageText(ctx, minutes))
+                        Text(if (sub.isEmpty()) updated else "  ·  $updated",
+                            style = MaterialTheme.typography.labelMedium, color = RainBlue)
+                    }
+                }
+            }
         }
         Row(Modifier.padding(end = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -422,8 +448,6 @@ private fun Info(
             if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != app.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH))) { onReadings("rain") }
         }
         SourceSummary(w, now) { onReadings(null) }
-        // Leave spare height above navigation, keeping readings grouped with their sources.
-        Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
@@ -448,13 +472,16 @@ private fun SourceSummary(w: PlaceWeather, now: Long, onClick: () -> Unit) {
     ) {
         BoxWithConstraints(Modifier.weight(1f)) {
             val stale = listOfNotNull(temp, rain).any { it.freshness(now) in listOf(Freshness.Delayed, Freshness.Stale) }
-            // One provider behind both numbers is one source line, not the same name twice.
-            val sameSource = !stale && temp != null && rain != null &&
-                temp.modelled == rain.modelled && temp.station == rain.station && temp.source == rain.source
+            // Share a line only when neither reading loses a distinct status or visible age.
+            val sameSource = temp != null && rain != null &&
+                temp.modelled == rain.modelled && temp.source == rain.source &&
+                (temp.modelled || temp.station == rain.station) &&
+                temp.freshness(now) == rain.freshness(now) &&
+                (!stale || temp.ageLabel(LocalContext.current, now) == rain.ageLabel(LocalContext.current, now))
             val stack = maxWidth < 300.dp * LocalDensity.current.fontScale || stale
             when {
                 sameSource -> CompactSource(
-                    stringResource(R.string.label_temp) + " · " + stringResource(R.string.label_rain),
+                    stringResource(R.string.label_temp) + " & " + stringResource(R.string.label_rain),
                     temp, now, Modifier.fillMaxWidth(),
                 )
                 stack -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -576,20 +603,39 @@ private fun PageDots(pager: PagerState, count: Int, onOpen: () -> Unit, enabled:
 }
 
 @Composable
-private fun TopStatus(state: WeatherState, w: PlaceWeather?, modifier: Modifier) {
+private fun rememberOffline(): Boolean {
+    val manager = LocalContext.current.getSystemService(ConnectivityManager::class.java) ?: return false
+    fun offline() = manager.getNetworkCapabilities(manager.activeNetwork)
+        ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) != true
+    var disconnected by remember(manager) { androidx.compose.runtime.mutableStateOf(offline()) }
+    androidx.compose.runtime.DisposableEffect(manager) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                disconnected = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+            override fun onLost(network: Network) { disconnected = true }
+        }
+        manager.registerDefaultNetworkCallback(callback, android.os.Handler(android.os.Looper.getMainLooper()))
+        disconnected = offline()
+        onDispose { manager.unregisterNetworkCallback(callback) }
+    }
+    return disconnected
+}
+
+@Composable
+private fun TopStatus(state: WeatherState, offline: Boolean, modifier: Modifier) {
     Column(
         modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp),
         horizontalAlignment = Alignment.End,
     ) {
-        AnimatedVisibility(state.loading, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
-            LoadingIndicator(Modifier.size(44.dp), color = Color.White)
-        }
-        if (state.failed && w != null && !state.loading) {
-            val ctx = LocalContext.current
-            val ageMin = ((System.currentTimeMillis() - w.fetchedAtMs) / 60_000L).toInt()
-            // below the place dots, never on top of them
-            Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF05060F).copy(alpha = 0.5f), modifier = Modifier.padding(top = 36.dp).widthIn(max = 220.dp)) {
-                Text(stringResource(R.string.offline_notice, ageText(ctx, ageMin)), Modifier.padding(10.dp), style = MaterialTheme.typography.labelMedium, color = OnScene)
+        if (offline && !state.loading) {
+            val label = stringResource(R.string.device_offline)
+            Box(Modifier.size(44.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.Offline, OnScene)
+            }
+        } else {
+            AnimatedVisibility(state.loading, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
+                LoadingIndicator(Modifier.size(44.dp), color = Color.White)
             }
         }
     }

@@ -165,11 +165,8 @@ internal fun PlaceWeather.homeHours(now: Long): List<HourPoint> {
     return listOf(HourPoint(now, tempC, rainMmH, sky, isDay, rainChance = chance)) + future.take(23)
 }
 
-internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<OutlookPeriod>, hours: List<HourPoint>): Pair<String, String> {
-    if (now - w.fetchedAtMs >= 3_600_000L) {
-        val age = ageText(c, ((now - w.fetchedAtMs) / 60_000L).toInt())
-        return (if (hours.isEmpty() && periods.isEmpty()) "Saved weather" else "Saved forecast") to "Last update $age."
-    }
+internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<OutlookPeriod>, hours: List<HourPoint>): Pair<String, String>? {
+    if (now - w.fetchedAtMs >= 3_600_000L) return null
     val rain = w.readings.firstOrNull { it.kind == "rain" }
     if (w.active("rain", now) && w.rainMmH >= .1 && w.sky == Sky.Snow) {
         return "Snowing now" to if (rain?.modelled == true) "Snow forecast now." else "Snow is falling now."
@@ -221,9 +218,10 @@ internal fun HomeForecast(w: PlaceWeather, now: Long) {
     var preferHourly by rememberSaveable(w.placeId) { mutableStateOf(false) }
     val hourly = periods.isEmpty() || (preferHourly && hours.isNotEmpty())
     // Viewing model hours leaves the local NEA recommendation in place.
-    val (title, detail) = advice(ctx, w, now, periods, hours.take(6))
+    val recommendation = advice(ctx, w, now, periods, hours.take(6))
     Column(Modifier.padding(end = 24.dp)) {
-        Row(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (recommendation != null) Row(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            val (title, detail) = recommendation
             GlyphIcon(Glyph.Umbrella, RainBlue, Modifier.padding(end = 12.dp), 36.dp)
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = OnScene)
@@ -231,7 +229,7 @@ internal fun HomeForecast(w: PlaceWeather, now: Long) {
             }
         }
         if (periods.isEmpty() && hours.isEmpty()) return@Column
-        Row(Modifier.padding(bottom = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = if (saved) 16.dp else 0.dp, bottom = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
                 val heading = when {
                     !hourly -> if (periods.any { it.startsTomorrow(now) }) "Outlook" else "Today"

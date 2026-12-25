@@ -73,21 +73,30 @@ object Singapore {
         }
     }
 
+    // Retry deadlines measure elapsed time, even when the device clock is corrected.
+    internal fun retryDelayMs(lastFailure: Long?, elapsed: Long): Long =
+        if (lastFailure == null) 0L else (15_000L - (elapsed - lastFailure)).coerceIn(0L, 15_000L)
+
+    internal fun remainingCooldownMs(): Long {
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        return failed.values.maxOfOrNull { retryDelayMs(it, elapsed) } ?: 0L
+    }
+
     private suspend fun getShared(path: String): String =
         requests.computeIfAbsent(path) { Mutex() }.withLock {
-            check(System.currentTimeMillis() - (failed[path] ?: 0L) > 15_000)
+            check(retryDelayMs(failed[path], android.os.SystemClock.elapsedRealtime()) == 0L)
             try {
                 download(path)
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
-                failed[path] = System.currentTimeMillis()
+                failed[path] = android.os.SystemClock.elapsedRealtime()
                 throw e
             }
         }
 
     private suspend fun download(path: String): String {
         val now = System.currentTimeMillis()
-        synchronized(snapshots) { snapshots[path]?.takeIf { now < it.recheck } }?.let { return it.body }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now in it.fetched until it.recheck } }?.let { return it.body }
         var failure: Throwable? = null
         for (attempt in 0..1) {
             awaitTurn()
@@ -106,7 +115,7 @@ object Singapore {
             throw failure ?: IllegalStateException("Forecast unavailable")
         }
         // still failing: an older snapshot, if we have one, rather than nothing
-        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched < STALE_OK_MS } }?.let { return it.body }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched in 0L until STALE_OK_MS } }?.let { return it.body }
         throw failure ?: IllegalStateException("no data for $path")
     }
 

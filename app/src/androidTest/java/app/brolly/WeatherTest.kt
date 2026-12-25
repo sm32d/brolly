@@ -48,9 +48,9 @@ class WeatherTest {
             rainMmH = 0.0, outlook = listOf(period), hours = sample("").hours, currentChance = 85)
         val boundary = now + 1800000
         assertEquals(listOf(period), w.regionalPeriods(boundary))
-        assertTrue(advice(context, w, boundary, w.regionalPeriods(boundary), emptyList()).second.contains("Thundery"))
+        assertTrue(advice(context, w, boundary, w.regionalPeriods(boundary), emptyList())!!.second.contains("Thundery"))
         assertTrue(w.regionalPeriods(boundary + 1).isEmpty())
-        assertTrue(advice(context, w, boundary + 1, emptyList(), w.homeHours(boundary + 1)).second.contains("this hour"))
+        assertTrue(advice(context, w, boundary + 1, emptyList(), w.homeHours(boundary + 1))!!.second.contains("this hour"))
     }
 
     @Test fun forecastFailureKeepsIndependentStationChoices() = runBlocking {
@@ -82,16 +82,16 @@ class WeatherTest {
         val later = now + 3600000L
         val upcoming = old.futureHours(later)
         assertEquals(listOf(now + 7200000L, now + 10800000L), upcoming.map { it.timeMs })
-        assertEquals("Saved forecast", advice(context, old, later, emptyList(), upcoming).first)
-        assertEquals("Saved weather", advice(context, old, now + 10800000L, emptyList(), emptyList()).first)
+        assertNull(advice(context, old, later, emptyList(), upcoming))
+        assertNull(advice(context, old, now + 10800000L, emptyList(), emptyList()))
     }
 
     @Test fun snowAdviceDoesNotSayBrolly() {
         // Falling now, and forecast later: neither is umbrella weather.
-        assertEquals("Snowing now", advice(context, weather, now, emptyList(), emptyList()).first)
+        assertEquals("Snowing now", advice(context, weather, now, emptyList(), emptyList())!!.first)
         val later = weather.copy(sky = Sky.Clear, rainMmH = 0.0)
         val hours = listOf(HourPoint(now + 3600000L, 0.0, 1.0, Sky.Snow, true, rainChance = 80))
-        assertEquals("Snow on the way", advice(context, later, now, emptyList(), hours).first)
+        assertEquals("Snow on the way", advice(context, later, now, emptyList(), hours)!!.first)
     }
 
     @Test fun futureOnly() {
@@ -242,6 +242,13 @@ class WeatherTest {
         assertTrue(gauge.ageLabel(context, now + 900_000).contains("Delayed"))
         assertTrue(headline(context, delayed, now + 900_000).contains("Rain recorded"))
         assertFalse(delayed.active("rain", now + 1_800_001))
+    }
+
+    @Test fun neaRetryUsesElapsedTime() {
+        assertEquals(0L, Singapore.retryDelayMs(null, 1000L))
+        assertEquals(15_000L, Singapore.retryDelayMs(1000L, 1000L))
+        assertEquals(1L, Singapore.retryDelayMs(1000L, 15_999L))
+        assertEquals(0L, Singapore.retryDelayMs(1000L, 16_000L))
     }
 
     @Test fun rainfallCacheTracksObservationTime() {

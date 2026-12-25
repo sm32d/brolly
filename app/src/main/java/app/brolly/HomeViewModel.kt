@@ -1,6 +1,7 @@
 package app.brolly
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.brolly.data.HereStatus
@@ -8,6 +9,9 @@ import app.brolly.data.Locator
 import app.brolly.data.PlaceSearch
 import app.brolly.data.Place
 import app.brolly.data.Repository
+import app.brolly.data.Singapore
+import app.brolly.data.regionalPeriods
+import kotlinx.coroutines.flow.first
 import app.brolly.data.WeatherState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,12 +78,34 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         _places.value.sortedBy { it.id != visible }.forEach { refresh(it.id) }
     }
 
+    /** A partial Open-Meteo response can count as fresh while both NEA forecasts are missing. */
+    fun reconnect() {
+        if (!ready) return
+        _places.value.sortedBy { it.id != visible }.forEach { place ->
+            viewModelScope.launch {
+                val id = place.id
+                val state = states.first { it[id]?.loading != true }[id]
+                val weather = state?.weather
+                val local = Singapore.covers(place)
+                val now = System.currentTimeMillis()
+                if (weather != null && !state.failed && now - weather.fetchedAtMs in 0L until 300_000L &&
+                    (!local || (weather.neaDays && weather.regionalPeriods(now).isNotEmpty()))) return@launch
+
+                // Wait out both limits instead of silently dropping the reconnect refresh.
+                val version = versions[id]
+                val remaining = lastTry[id]?.let { 20_000L - (SystemClock.elapsedRealtime() - it) } ?: 0L
+                delay(maxOf(remaining, if (local) Singapore.remainingCooldownMs() else 0L))
+                if (versions[id] == version) refresh(id, force = true, feedback = false)
+            }
+        }
+    }
+
     /** Pull-to-refresh on the Places page: every place, past the 5-minute freshness rule but never past the 20 s per-place limit. */
     fun pullAll() {
         locate(force = true)
         val list = _places.value.sortedBy { it.id != visible }
-        val now = System.currentTimeMillis()
-        val allLimited = list.all { now - (lastTry[it.id] ?: 0L) in 0L until 20_000L }
+        val now = SystemClock.elapsedRealtime()
+        val allLimited = list.all { p -> lastTry[p.id]?.let { now - it < 20_000L } == true }
         list.forEachIndexed { i, p -> refresh(p.id, force = true, feedback = allLimited && i == 0) }
     }
 
@@ -184,8 +210,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val place = _places.value.firstOrNull { it.id == placeId } ?: return
         val now = System.currentTimeMillis()
         val ageMs = _states.value[placeId]?.weather?.let { now - it.fetchedAtMs } ?: Long.MAX_VALUE
-        if (!force && ageMs < 5 * 60_000L) return
-        val elapsed = now - (lastTry[placeId] ?: 0L)
+        if (!force && ageMs in 0L until 5 * 60_000L) return
+        val attemptedAt = SystemClock.elapsedRealtime()
+        val elapsed = lastTry[placeId]?.let { attemptedAt - it } ?: Long.MAX_VALUE
         if (elapsed in 0L until 20_000L) {
             if (feedback && force)
                 android.widget.Toast.makeText(getApplication(), "Checked " + elapsed / 1000 + "s ago", android.widget.Toast.LENGTH_SHORT).show()
@@ -193,13 +220,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
         val version = (versions[placeId] ?: 0L) + 1
         versions[placeId] = version
-        lastTry[placeId] = now
+        lastTry[placeId] = attemptedAt
         put(placeId) { it.copy(loading = true, failed = false) }
         pending[placeId] = task@{
             if (versions[placeId] != version) return@task
-            val began = System.currentTimeMillis()
+            val began = SystemClock.elapsedRealtime()
             val result = runCatching { repo.refresh(place) }
-            if (result.isFailure) delay((700L - (System.currentTimeMillis() - began)).coerceAtLeast(0L))
+            if (result.isFailure) delay((700L - (SystemClock.elapsedRealtime() - began)).coerceAtLeast(0L))
             if (versions[placeId] != version) return@task
             put(placeId) { state ->
                 result.getOrNull()?.let { WeatherState(weather = it) } ?: state.copy(loading = false, failed = true)

@@ -21,7 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin, Umbrella }
+enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin, Umbrella, Offline }
 
 /** One stroke weight, round caps, drawn not imported: every icon in Brolly is authored here. */
 @Composable
@@ -31,6 +31,19 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: D
         val st = Stroke(width = s * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun o(x: Float, y: Float) = Offset(x * s, y * s)
         when (glyph) {
+            Glyph.Offline -> {
+                // Broken Wi-Fi arcs leave room for the diagonal slash.
+                fun arc(radius: Float, start: Float, sweep: Float) {
+                    drawArc(color, start, sweep, false, o(.5f - radius, .83f - radius),
+                        androidx.compose.ui.geometry.Size(2 * radius * s, 2 * radius * s), style = st)
+                }
+                arc(.62f, 229f, 10f)
+                arc(.62f, 259f, 52f)
+                arc(.40f, 231f, 30f)
+                arc(.40f, 294f, 15f)
+                drawCircle(color, s * .065f, o(.5f, .81f))
+                drawLine(color, o(.12f, .12f), o(.88f, .88f), st.width, StrokeCap.Round)
+            }
             Glyph.Plus -> {
                 drawLine(color, o(0.5f, 0.2f), o(0.5f, 0.8f), st.width, StrokeCap.Round)
                 drawLine(color, o(0.2f, 0.5f), o(0.8f, 0.5f), st.width, StrokeCap.Round)

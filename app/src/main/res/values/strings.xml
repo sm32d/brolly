@@ -54,7 +54,8 @@
     <string name="age_now">just now</string>
     <string name="age_min">%1$d min ago</string>
     <string name="age_h">%1$d h ago</string>
-    <string name="offline_notice">Showing saved weather from %1$s.</string>
+    <string name="weather_updated">Updated %1$s</string>
+    <string name="device_offline">Offline</string>
 
     <!-- rail / actions -->
     <string name="action_add">Places</string>

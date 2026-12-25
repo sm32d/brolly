@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                     places = places,
                     states = states,
                     onPageSettled = { currentId = it.id; vm.show(it.id) },
+                    onReconnect = vm::reconnect,
                     onRetry = { vm.refresh(it.id, force = true) },
                     onTryAgain = { vm.retry(it.id) },
                     onPinStation = { place, kind, station -> vm.pinStation(place.id, kind, station) },
