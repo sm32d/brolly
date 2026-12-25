@@ -60,7 +60,7 @@ private fun OutlookPeriod.label(now: Long): Int {
 
 @Composable
 private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 104.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).height(IntrinsicSize.Max)) {
         periods.forEach { period ->
             val label = period.label(now)
             val day = when {
@@ -71,10 +71,11 @@ private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
             }
             val active = now in period.startMs until period.endMs
             Column(
-                Modifier.weight(1f).heightIn(min = 104.dp).clip(RoundedCornerShape(16.dp))
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
                     .background(if (active) OnScene.copy(alpha = .08f) else Color.Transparent)
                     .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
                 val name = stringResource(label).removePrefix("This ").replaceFirstChar { it.uppercase() }
                 Text(name, style = MaterialTheme.typography.labelMedium.copy(
