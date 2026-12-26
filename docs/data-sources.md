@@ -50,6 +50,7 @@ Base URL: `https://api-open.data.gov.sg/v2/real-time/api`.
 5. `psi` (cadence `60 min`, uses `psi_twenty_four_hourly` for nearest of NEA's 5 regions)
 6. `two-hr-forecast` (nearest area forecast; valid only while `validUntil > now` and `now - updatedMs <= 30 min`)
 7. `twenty-four-hr-forecast` (period forecasts mapped to nearest of 5 region centers: `central`, `east`, `north`, `south`, `west`, keeping up to 4 future periods)
+   The Regional tab keeps unexpired periods when the separate two-hour feed lapses. Umbrella advice still requires a fresh nowcast to use regional guidance, otherwise it falls back to observations and hourly forecasts.
 8. `four-day-outlook` (daily highs/lows, sky, and NEA summary line)
 
 For each station-based kind, the adapter keeps the **3 nearest stations** plus any user-pinned station (`p.pinned[kind]`).

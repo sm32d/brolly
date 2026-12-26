@@ -166,5 +166,5 @@ fun DayPoint.isToday(now: Long, zone: String?): Boolean {
 fun PlaceWeather.hasFreshNowcast(now: Long) =
     neaTiming && now < nowcastEnd && neaUpdatedMs > 0 && now - neaUpdatedMs <= 30 * 60_000L
 
-fun PlaceWeather.regionalPeriods(now: Long) =
-    if (hasFreshNowcast(now)) outlook.filter { it.endMs > now }.take(4) else emptyList()
+// The 24-hour regional feed has its own validity intervals, independent of the 2-hour nowcast.
+fun PlaceWeather.regionalPeriods(now: Long) = outlook.filter { it.endMs > now }.take(4)

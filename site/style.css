@@ -1,0 +1,90 @@
+* { box-sizing: border-box }
+.cover { overflow: clip }
+body { margin: 0; color: #101b42; background: #faf8f0; font: clamp(16px,1.32vw,21px) Arial,sans-serif }
+a { color: inherit; text-underline-offset: .2em }
+a:hover, button:hover { text-decoration: underline }
+:focus-visible { outline: 3px solid #386cc4; outline-offset: 5px }
+.cover { min-height: 100svh; display: flex; flex-direction: column; padding: 0 5%; max-width: 1800px; margin: auto }
+header, nav, footer { display: flex; align-items: center; gap: 2em; padding: 4.6vh 0 }
+header { justify-content: space-between }
+.developer { display: inline-flex; align-items: center; gap: .45em; text-decoration: none }
+.developer img { width: 1.3em; height: 1.3em }
+nav span, footer span { margin-right: auto }
+footer { flex-wrap: wrap }
+footer svg { width: 1em; height: 1em; vertical-align: -.14em; fill: #ff5a36 }
+nav a, footer a { text-decoration: none }
+.spread { flex: 1; display: grid; grid-template-columns: 47% 53%; align-items: center }
+.title { padding-left: 1% }
+h1 { margin: 0 0 0 -.05em; font: bold min(14.3vw,257px)/1.12 Arial,sans-serif; letter-spacing: -.082em }
+.title p { font: min(2.95vw,53px)/1.15 Georgia,serif; margin: .28em 0 1.12em }
+.cta { display: inline-block; background: #ff5a36; color: #290c04; padding: .95em 1.45em; border-radius: 3em; font-weight: bold; font-size: max(16px,.95em) }
+.cta { text-decoration: none }
+.icon {
+  width: 1.12em;
+  height: 1.12em;
+  margin-inline-start: .4em;
+  vertical-align: -.19em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cta:hover { background: #ff795c; text-decoration: none }
+figure { margin: 0; position: relative }
+#sky { display: block; width: 107%; max-width: 82vh; margin: auto; transform: rotate(8deg); pointer-events: none }
+.day, .wet { opacity: 0 }
+[data-scene="day"] .day, [data-scene="wet"] .wet { opacity: 1 }
+@media (prefers-reduced-motion:no-preference) {
+  html { scroll-behavior: smooth }
+  .running :is(.day,.wet) { transition: opacity 2s }
+  [data-scene="wet"] #rain { animation: rain 1s linear infinite }
+  :is([data-scene="day"],[data-scene="wet"]) .drift { animation: drift 15s linear infinite alternate }
+  #sky:not(.running) :is(#rain,.drift) { animation-play-state: paused }
+}
+@keyframes rain { to { transform: translate(-34px,170px) } }
+@keyframes drift { to { transform: translateX(44px) } }
+figcaption { position: absolute; bottom: 10%; right: 0 }
+button { border: 0; font: 15px Arial,sans-serif; color: inherit; background: transparent; padding: 0 8px; min-height: 44px; cursor: pointer }
+figcaption button { width: 44px; border-radius: 50% }
+figcaption button:hover { background: #101b4210 }
+figcaption .icon { width: 21px; height: 21px; margin: 0; vertical-align: middle }
+#toggle:not(.paused) .play, #toggle.paused .pause { display: none }
+#inside, footer { background: #101b42; color: #faf8f0; padding: 0 6% }
+#inside { padding-block: 7vw; outline: none }
+.gallery { display: grid; grid-template-columns: repeat(4,1fr); gap: 2vw; margin: 4vw 0 6vw }
+.gallery a { font-size: .95em; text-decoration: none }
+.gallery a:hover { text-decoration: underline }
+.gallery img { display: block; width: 100%; height: auto; border-radius: 1em; margin-bottom: 1em; outline: 1px solid #ffffff30 }
+.features { display: grid; grid-template-columns: 1fr 1.3fr; column-gap: 5vw; border-top: 1px solid #414964; padding-top: 3em }
+h2 { font: normal min(5vw,92px)/1.05 Georgia,serif; letter-spacing: -.04em; margin: 0 }
+h3 { margin: 0; font-size: 1.2em }
+#inside p { line-height: 1.55; max-width: 53ch; margin: .6em 0 2em; color: #e6ebf5 }
+footer { padding-block: 3em; border-top: 1px solid #414964 }
+@media (max-aspect-ratio: 5/4), (max-width: 980px) {
+  #sky { width: 100% }
+  figcaption { position: static; text-align: center }
+}
+@media (max-width: 760px) {
+  header, nav, footer { font-size: 14px; gap: 1.2em; flex-wrap: wrap; padding-block: 24px }
+  .spread, #inside { grid-template-columns: 1fr }
+  .cover { padding-inline: 6% }
+  .spread { text-align: center; align-content: center }
+  .title { padding: 0 }
+  h1 { font-size: min(27vw,142px) }
+  .title p { font-size: min(6.6vw,32px); margin: .45em 0 .8em }
+  figure { grid-row: 1; width: min(78vw,39svh,360px); margin: 0 auto 6px }
+  figcaption { margin-top: -10px; white-space: nowrap }
+  button { font-size: 14px }
+  nav, footer { justify-content: center }
+  nav span, footer span, footer a[href^="mailto"] { width: 100%; text-align: center; margin: 0 }
+  #inside { padding-block: 60px }
+  .features { display: block }
+  .gallery { grid-template-columns: repeat(4,72%); gap: 5%; overflow-x: auto; scroll-snap-type: x mandatory; margin: 2em -6vw; padding: 4px 6vw 1.5em; scroll-padding: 6vw }
+  .gallery a { scroll-snap-align: start }
+  h2 { font-size: 12vw }
+}
+@media (max-width: 360px) {
+  header { font-size: 13px }
+  figure { min-width: 210px }
+}

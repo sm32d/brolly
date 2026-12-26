@@ -178,7 +178,7 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
         else if (rain?.modelled == true) "Rain forecast now." else "Raining now."
         return "Take a brolly" to detail
     }
-    if (periods.isNotEmpty()) {
+    if (periods.isNotEmpty() && w.hasFreshNowcast(now)) {
         val local = w.nowcastText
         if (local != null && Singapore.isWet(local)) return "Take a brolly" to
             local.substringBefore(" (") + " possible until " + clock(c, "Asia/Singapore", w.nowcastEnd) + "."

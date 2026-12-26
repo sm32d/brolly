@@ -11,6 +11,7 @@ import app.brolly.data.Place
 import app.brolly.data.Repository
 import app.brolly.data.Singapore
 import app.brolly.data.regionalPeriods
+import app.brolly.data.hasFreshNowcast
 import kotlinx.coroutines.flow.first
 import app.brolly.data.WeatherState
 import kotlinx.coroutines.delay
@@ -89,7 +90,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val local = Singapore.covers(place)
                 val now = System.currentTimeMillis()
                 if (weather != null && !state.failed && now - weather.fetchedAtMs in 0L until 300_000L &&
-                    (!local || (weather.neaDays && weather.regionalPeriods(now).isNotEmpty()))) return@launch
+                    (!local || (weather.neaDays && weather.hasFreshNowcast(now) &&
+                        weather.regionalPeriods(now).isNotEmpty()))) return@launch
 
                 // Wait out both limits instead of silently dropping the reconnect refresh.
                 val version = versions[id]

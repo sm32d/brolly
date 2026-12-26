@@ -49,8 +49,18 @@ class WeatherTest {
         val boundary = now + 1800000
         assertEquals(listOf(period), w.regionalPeriods(boundary))
         assertTrue(advice(context, w, boundary, w.regionalPeriods(boundary), emptyList())!!.second.contains("Thundery"))
-        assertTrue(w.regionalPeriods(boundary + 1).isEmpty())
-        assertTrue(advice(context, w, boundary + 1, emptyList(), w.homeHours(boundary + 1))!!.second.contains("this hour"))
+        val later = boundary + 1
+        assertEquals(listOf(period), w.regionalPeriods(later))
+        assertTrue(advice(context, w, later, w.regionalPeriods(later), w.homeHours(later))!!.second.contains("this hour"))
+        assertTrue(w.regionalPeriods(period.endMs).isEmpty())
+    }
+
+    @Test fun regionalAndHourlyRemainAvailableWithoutTwoHourFeed() {
+        val period = OutlookPeriod(now, now + 7200000, "Cloudy", false)
+        val w = weather.copy(neaTiming = false, neaUpdatedMs = 0, nowcastEnd = 0,
+            outlook = listOf(period.copy(endMs = now), period), hours = sample("").hours)
+        assertEquals(listOf(period), w.regionalPeriods(now))
+        assertTrue(w.homeHours(now).isNotEmpty())
     }
 
     @Test fun forecastFailureKeepsIndependentStationChoices() = runBlocking {
