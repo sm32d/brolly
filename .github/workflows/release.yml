@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.event.created && !github.event.deleted
+    if: "!github.event.deleted"
     runs-on: ubuntu-latest
     steps:
       - name: Read release version
@@ -23,18 +23,21 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "BASE=Brolly-$version" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37 build-tools;37.0.0'
+
       - name: Build release APK and bundle
         run: |
-          sdkmanager "platforms;android-37" "build-tools;37.0.0"
           bash gradlew --no-daemon -PreleaseName="$VERSION" -PreleaseCode="$GITHUB_RUN_NUMBER" \
             :app:assembleRelease :app:bundleRelease
 
@@ -60,7 +63,7 @@ jobs:
           mv Brolly.apk "$BASE.apk"
           mv Brolly.aab "$BASE.aab"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ${{ env.BASE }}-Play
           path: ${{ env.BASE }}.aab
