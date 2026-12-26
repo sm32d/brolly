@@ -55,7 +55,7 @@ figcaption .icon { width: 21px; height: 21px; margin: 0; vertical-align: middle 
 .gallery { display: grid; grid-template-columns: repeat(4,1fr); gap: 2vw; margin: 4vw 0 6vw }
 .gallery a { font-size: .95em; text-decoration: none }
 .gallery a:hover { text-decoration: underline }
-.gallery img { display: block; width: 100%; height: auto; border-radius: 1em; margin-bottom: 1em; outline: 1px solid #ffffff30 }
+.gallery img { display: block; width: 100%; height: auto; aspect-ratio: 1080/2374; border-radius: 1em; margin-bottom: 1.4em; outline: 1px solid #ffffff30; }
 .features { display: grid; grid-template-columns: 1fr 1.3fr; column-gap: 5vw; border-top: 1px solid #414964; padding-top: 3em }
 h2 { font: normal min(5vw,92px)/1.05 Georgia,serif; letter-spacing: -.04em; margin: 0 }
 h3 { margin: 0; font-size: 1.2em }

@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8">
+<style>
+body{margin:0;background:linear-gradient(#faf8f0 0%,#faf8f0 38%,var(--tint) 100%);color:#101b42;text-align:center;height:1920px;overflow:hidden}
+header{display:flex;justify-content:center;align-items:center;gap:12px;padding-top:49px;font:bold 56px Arial;letter-spacing:-4px}
+#sky{width:84px;transform:rotate(8deg)}
+.day,.wet{display:none}
+h1{font:normal 86px/1.04 Georgia,serif;letter-spacing:-3px;margin:25px 0 0}
+img{position:absolute;top:407px;left:214px;width:652px;border-radius:48px;box-shadow:0 0 0 6px #101b42,0 25px 55px #101b422b}
+#base{position:absolute;bottom:0;left:0;opacity:.11}
+</style>
+<header><span id="art"></span> Brolly</header>
+<h1></h1>
+<svg id="base" width="1080" height="240" viewBox="0 200 620 132" preserveAspectRatio="none"><use href="#city"/></svg>
+<img alt="">
+<script src="art.js"></script>
+<script>
+const shots = [
+  ['01-shanghai', '#9bb2e2', 'A sky for every<br>place you save.'],
+  ['02-jurong-east', '#ffc7a2', 'Will I need an umbrella<br>on the way home?'],
+  ['03-nea-forecast', '#a8c9f2', 'What’s the outlook<br>for the next few days?'],
+  ['04-stations', '#8dcac5', 'How’s the air<br>in my neighbourhood?'],
+  ['05-hourly', '#b9b1dc', 'When will the<br>rain ease up?']
+];
+const [file, tint, headline] = shots[Number(location.search.slice(1) || 1) - 1];
+document.body.style.setProperty('--tint', tint);
+document.querySelector('h1').innerHTML = headline;
+document.querySelector('img').src = '../../site/screenshots/' + file + '.png';
+</script>
