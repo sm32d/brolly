@@ -51,11 +51,15 @@ figcaption button:hover { background: #101b4210 }
 figcaption .icon { width: 21px; height: 21px; margin: 0; vertical-align: middle }
 #toggle:not(.paused) .play, #toggle.paused .pause { display: none }
 #inside, footer { background: #101b42; color: #faf8f0; padding: 0 6% }
-#inside { padding-block: 7vw; outline: none }
-.gallery { display: grid; grid-template-columns: repeat(4,1fr); gap: 2vw; margin: 4vw 0 6vw }
-.gallery a { font-size: .95em; text-decoration: none }
-.gallery a:hover { text-decoration: underline }
-.gallery img { display: block; width: 100%; height: auto; aspect-ratio: 1080/2374; border-radius: 1em; margin-bottom: 1.4em; outline: 1px solid #ffffff30; }
+#inside { padding: 7vw 6vw; outline: none }
+.gallery { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 1.4vw; margin: 4vw 0 6vw }
+.gallery a { cursor: zoom-in; border-radius: .65em }
+.gallery a:is(:hover,:focus-visible) { outline: 2px solid #ff997f; outline-offset: 3px }
+.gallery img { display: block; width: 100%; height: auto; border-radius: inherit }
+@media (max-width: 1100px) {
+  .gallery { grid-template-columns: repeat(5,min(72%,310px)); gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 2em -6vw; padding: 6px 6vw 1.5em; scroll-padding: 6vw }
+  .gallery a { scroll-snap-align: start }
+}
 .features { display: grid; grid-template-columns: 1fr 1.3fr; column-gap: 5vw; border-top: 1px solid #414964; padding-top: 3em }
 h2 { font: normal min(5vw,92px)/1.05 Georgia,serif; letter-spacing: -.04em; margin: 0 }
 h3 { margin: 0; font-size: 1.2em }
@@ -80,8 +84,6 @@ footer { padding-block: 3em; border-top: 1px solid #414964 }
   nav span, footer span, footer a[href^="mailto"] { width: 100%; text-align: center; margin: 0 }
   #inside { padding-block: 60px }
   .features { display: block }
-  .gallery { grid-template-columns: repeat(4,72%); gap: 5%; overflow-x: auto; scroll-snap-type: x mandatory; margin: 2em -6vw; padding: 4px 6vw 1.5em; scroll-padding: 6vw }
-  .gallery a { scroll-snap-align: start }
   h2 { font-size: 12vw }
 }
 @media (max-width: 360px) {

@@ -19,3 +19,6 @@ without transparency.
 
 After editing the captions, colours or source images, regenerate the affected
 PNGs and commit them with the source changes.
+Vercel publishes only the `site/` directory. From the repository root, run
+`Copy-Item store-assets/play/*.png -Destination site/play` after an export
+and commit the website copies too.
