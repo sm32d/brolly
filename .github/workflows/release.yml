@@ -32,12 +32,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platforms;android-37 build-tools;37.0.0'
-
       - name: Build release APK and bundle
         run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
           bash gradlew --no-daemon -PreleaseName="$VERSION" -PreleaseCode="$GITHUB_RUN_NUMBER" \
             :app:assembleRelease :app:bundleRelease
 
