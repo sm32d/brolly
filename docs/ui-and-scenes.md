@@ -30,7 +30,7 @@ HomeFeed (HorizontalPager)
 
 ## Visual system and tokens
 
-Defined in `app/src/main/java/app/brolly/ui/Theme.kt` (design intent in `DESIGN.md`):
+Defined in `app/src/main/java/uk/sume/brolly/ui/Theme.kt` (design intent in `DESIGN.md`):
 
 - **Colors:** Core tokens in `Theme.kt`: `Coral` (`#FF5A36`) for pressable actions and focused search borders, `Ink` (`#0B1230`) window backdrop, `Sheet` (`#121833`) surface, and `OnScene` (`#FFFFFF`) / `OnSceneSoft` (`#E6EBF5`) text on the sky. Data colors live alongside their components: `RainBlue` (`#9CC7FF`) in `Sheets.kt`, and the five index band tones (`#80DBA1`, `#FFD783`, `#FFA371`, `#FF8089`, `#C6A0FA`) plus delayed amber (`#FFBD65`) in `ReadingComponents.kt`.
 - **Typography:** System sans-serif (`FontFamily.SansSerif`). `displayLarge` (92sp Light, no `tnum`) is used for the hero temperature; all other styles enable tabular figures (`tnum`) so live updates and columns do not jitter.
@@ -87,5 +87,5 @@ Debug builds only (`MainActivity` checks `FLAG_DEBUGGABLE`):
 
 Example:
 ```bash
-adb shell am start -n app.brolly/.MainActivity --es sky Thunder --es rain 5 --ez night true --es skyline tokyo
+adb shell am start -n uk.sume.brolly/.MainActivity --es sky Thunder --es rain 5 --ez night true --es skyline tokyo
 ```

@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
@@ -6,11 +6,11 @@
 
 @Suppress("DEPRECATION")
 android {
-    namespace = "app.brolly"
+    namespace = "uk.sume.brolly"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.brolly"
+        applicationId = "uk.sume.brolly"
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

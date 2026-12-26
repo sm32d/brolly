@@ -8,7 +8,7 @@ android
 
 ## Stack
 
-Native Kotlin + Jetpack Compose (user's choice). Custom theme ("Storm Feed" world) with selective Material 3 Expressive pieces (LoadingIndicator, from material3 1.5.0-beta02). Package `app.brolly`.
+Native Kotlin + Jetpack Compose (user's choice). Custom theme ("Storm Feed" world) with selective Material 3 Expressive pieces (LoadingIndicator, from material3 1.5.0-beta02). Package `uk.sume.brolly`.
 
 ## Users
 

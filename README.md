@@ -18,7 +18,7 @@ Brolly started as a rethink of Singapore's myENV app. It works anywhere in the w
 | [Open-Meteo](https://open-meteo.com) | Global forecast, air quality, geocoding | CC BY 4.0; the free API is for non-commercial use, so check their terms before shipping commercially |
 | [data.gov.sg](https://data.gov.sg) real-time APIs | Singapore station readings (temperature, rain, PSI, UV) | [Singapore Open Data Licence](https://data.gov.sg/open-data-licence) |
 
-No API keys are needed. Adding a country means writing one adapter in `app/src/main/java/app/brolly/data/` that returns the same `PlaceWeather` model.
+No API keys are needed. Adding a country means writing one adapter in `app/src/main/java/uk/sume/brolly/data/` that returns the same `PlaceWeather` model.
 
 ## Build
 
@@ -33,7 +33,7 @@ Create `local.properties` with your SDK path if Android Studio hasn't (`sdk.dir=
 Debug builds accept intent extras to force a scene, which is handy for art work:
 
 ```
-adb shell am start -n app.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true
+adb shell am start -n uk.sume.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true
 ```
 
 `sky` is one of `Clear, PartlyCloudy, Overcast, Haze, Drizzle, Rain, Thunder, Snow`.

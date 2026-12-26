@@ -150,6 +150,8 @@
     <string name="settings_motion_calm">Calm</string>
     <string name="settings_motion_note">Calm keeps the sky still and jumps directly between places and readings. Follow system uses your Android motion settings.</string>
     <string name="settings_about">About and data sources</string>
+    <string name="settings_privacy">Privacy Policy</string>
+    <string name="settings_terms">Terms of Service</string>
     <string name="about_openmeteo_name">Open-Meteo</string>
     <string name="about_openmeteo_body">Forecasts and the weather model for every place. Licensed CC BY 4.0.</string>
     <string name="about_openmeteo_link">open-meteo.com</string>

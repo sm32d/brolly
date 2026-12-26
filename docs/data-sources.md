@@ -107,7 +107,7 @@ Note: both `PSI` and `AQI` branches in `AirQuality.band()` currently share the s
 
 ## Display-only unit conversion (`Fmt`)
 
-Internal values are always stored and compared in metric (`°C`, `mm/h`, `km/h`). `Fmt` (`app/src/main/java/app/brolly/ui/Units.kt`) reads `UserSettings.prefs` (Compose state) and formats values at render time:
+Internal values are always stored and compared in metric (`°C`, `mm/h`, `km/h`). `Fmt` (`app/src/main/java/uk/sume/brolly/ui/Units.kt`) reads `UserSettings.prefs` (Compose state) and formats values at render time:
 - Temperature: `°C` (default) or `°F` (`c * 9/5 + 32`).
 - Rain rate: `mm/h` (default) or `in/h` (`mmH / 25.4`).
 - Wind speed: `km/h` (default), `mph` (`kmh * 0.621371`), or `m/s` (`kmh / 3.6`).

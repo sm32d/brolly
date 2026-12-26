@@ -3,7 +3,7 @@
 Status: confirmed
 
 ## What it is
-Brolly is a native Android weather and air-quality app (`app.brolly`) that turns free open environmental data into a live, code-drawn sky per saved place with explicit source and freshness indicators. It works globally via Open-Meteo and layers Singapore station-level readings and NEA forecasts from `data.gov.sg`.
+Brolly is a native Android weather and air-quality app (`uk.sume.brolly`) that turns free open environmental data into a live, code-drawn sky per saved place with explicit source and freshness indicators. It works globally via Open-Meteo and layers Singapore station-level readings and NEA forecasts from `data.gov.sg`.
 
 ## Who it is for
 People checking outdoor weather and air quality on a phone, starting with Singapore commuters and extending worldwide:

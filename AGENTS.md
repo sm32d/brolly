@@ -7,14 +7,14 @@ Native Android weather and air-quality app where each saved place is a full-scre
 - Install debug APK: `./gradlew :app:installDebug`
 - Run Android tests (device/emulator required): `./gradlew :app:connectedDebugAndroidTest`
 - Lint debug build: `./gradlew :app:lintDebug`
-- Force a sky scene (debug builds only): `adb shell am start -n app.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
+- Force a sky scene (debug builds only): `adb shell am start -n uk.sume.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
 
 ## Rules
-- Store and compare weather data in metric units (`°C`, `mm/h`, `km/h`) everywhere inside `app.brolly.data`. Convert only at display time through `Fmt` in `app/src/main/java/app/brolly/ui/Units.kt`.
+- Store and compare weather data in metric units (`°C`, `mm/h`, `km/h`) everywhere inside `uk.sume.brolly.data`. Convert only at display time through `Fmt` in `app/src/main/java/uk/sume/brolly/ui/Units.kt`.
 - Keep all weather data and saved places on device only (`android:allowBackup="false"`).
-- Never replace a usable observed reading with a modelled or stale value during a partial refresh (see `Repository.refresh` in `app/src/main/java/app/brolly/data/Repository.kt`).
+- Never replace a usable observed reading with a modelled or stale value during a partial refresh (see `Repository.refresh` in `app/src/main/java/uk/sume/brolly/data/Repository.kt`).
 - Never encode freshness, air quality, or alert levels with colour alone. Pair with line form, icon shape, or plain words.
-- Respect `rememberReducedMotion()` in `app/src/main/java/app/brolly/ui/scene/SkyScene.kt` for animations and sky movement (gated on both system animator scale 0 and `MotionMode.Calm`).
+- Respect `rememberReducedMotion()` in `app/src/main/java/uk/sume/brolly/ui/scene/SkyScene.kt` for animations and sky movement (gated on both system animator scale 0 and `MotionMode.Calm`).
 - Keep app branding, UI, icons, and store listing free of NEA or government branding imitation, and preserve honest source/freshness attribution in UI copy.
 - `app/build.gradle.kts` opts in globally to `ExperimentalMaterial3Api` and `ExperimentalMaterial3ExpressiveApi`; do not remove those opt-ins while using `LoadingIndicator`, `ModalBottomSheet`, or `PullToRefreshBox`.
 - Do not add Google Play services for location; `Locator` intentionally uses platform `LocationManager` and `Geocoder` only.

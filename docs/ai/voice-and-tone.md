@@ -19,11 +19,11 @@ Status: confirmed
 
 ## Do and don't
 - Do: "Can't reach the weather sources" / "Check your connection. This place will appear as soon as it loads." (`app/src/main/res/values/strings.xml`)
-- Do: "Rain update unavailable." / "Last update 2 h ago." (`app/src/main/java/app/brolly/ui/Headline.kt`)
+- Do: "Rain update unavailable." / "Last update 2 h ago." (`app/src/main/java/uk/sume/brolly/ui/Headline.kt`)
 - Do: "Your picked station is out of range right now, so the nearest is shown." (`app/src/main/res/values/strings.xml`)
-- Do: "Take a brolly" / "Rain likely around 4:00 PM." (`app/src/main/java/app/brolly/ui/HomeForecast.kt`)
-- Don't: "Snowing now" phrased as "Take a brolly" (`app/src/androidTest/java/app/brolly/WeatherTest.kt` guards this).
-- Don't: claim finer than 15-minute rain timing (`roundTo15` in `app/src/main/java/app/brolly/ui/Headline.kt`).
+- Do: "Take a brolly" / "Rain likely around 4:00 PM." (`app/src/main/java/uk/sume/brolly/ui/HomeForecast.kt`)
+- Don't: "Snowing now" phrased as "Take a brolly" (`app/src/androidTest/java/uk/sume/brolly/WeatherTest.kt` guards this).
+- Don't: claim finer than 15-minute rain timing (`roundTo15` in `app/src/main/java/uk/sume/brolly/ui/Headline.kt`).
 - Don't: claim a cached reading is live or show model values as station readings.
 
 ## Languages

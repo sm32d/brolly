@@ -1,0 +1,61 @@
+name: Android release
+on:
+  push:
+    tags: ['**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.created && !github.event.deleted
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build release APK and bundle
+        run: |
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+          bash gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+
+      - name: Sign and verify both packages
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BROLLY_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.BROLLY_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.BROLLY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.BROLLY_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          store="$(mktemp)"
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          "$signer" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out Brolly.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          "$signer" verify Brolly.apk
+          jarsigner -keystore "$store" -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+            -signedjar Brolly.aab app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          jarsigner -verify -keystore "$store" -storepass:env STORE_PASSWORD Brolly.aab "$KEY_ALIAS" | grep 'jar verified'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brolly-Play
+          path: Brolly.aab
+          if-no-files-found: error
+
+      - name: Create draft with APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create --draft --verify-tag --generate-notes --title "Brolly $GITHUB_REF_NAME" -- "$GITHUB_REF_NAME" Brolly.apk

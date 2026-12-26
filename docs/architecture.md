@@ -1,11 +1,11 @@
 # Architecture
 
-Brolly is a single-module native Android app (`:app`, package `app.brolly`) built with Kotlin, Jetpack Compose, and Material 3 (with selective Expressive components). There is no backend server, no user account system, no Google Play services dependency, and no third-party DI or networking framework.
+Brolly is a single-module native Android app (`:app`, package `uk.sume.brolly`) built with Kotlin, Jetpack Compose, and Material 3 (with selective Expressive components). There is no backend server, no user account system, no Google Play services dependency, and no third-party DI or networking framework.
 
 ## Package layout
 
 ```text
-app/src/main/java/app/brolly/
+app/src/main/java/uk/sume/brolly/
 ├── MainActivity.kt          Edge-to-edge host, location permission flow, 60 s foreground refresh ticker, debug intent parsing
 ├── HomeViewModel.kt         App state, place CRUD/reorder/undo, station pinning, bounded download queue, current-location lifecycle
 ├── data/

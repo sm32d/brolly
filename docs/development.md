@@ -13,7 +13,7 @@ From `gradle/wrapper/gradle-wrapper.properties`, `gradle/libs.versions.toml`, an
 | Compose BOM | `2026.09.00` |
 | Material 3 | `1.5.0-beta02` (global opt-in for `ExperimentalMaterial3Api` and `ExperimentalMaterial3ExpressiveApi`) |
 | `compileSdk` / `targetSdk` / `minSdk` | `37` / `36` / `26` (Android 8.0+) |
-| `applicationId` / `versionName` | `app.brolly` / `0.1.0` (`versionCode = 1`) |
+| `applicationId` / `versionName` | `uk.sume.brolly` / `0.1.0` (`versionCode = 1`) |
 
 Key Gradle flags in `gradle.properties`: `kotlin.code.style=official`, `android.nonTransitiveRClass=true`, `org.gradle.parallel=true`, `org.gradle.caching=true`.
 
@@ -50,7 +50,7 @@ Release builds enable `isMinifyEnabled = true` and `isShrinkResources = true` wi
 
 ## Testing
 
-All current automated tests live in `app/src/androidTest/java/app/brolly/` and run via `AndroidJUnitRunner`:
+All current automated tests live in `app/src/androidTest/java/uk/sume/brolly/` and run via `AndroidJUnitRunner`:
 
 - **`WeatherTest.kt`** (28 tests): Covers `OpenMeteo.parse` (rain rate interval scaling, preceding-hour precipitation probability, future-only filtering, missing precip handling), `Repository.refresh` (station pinning independence, outage fallback, delayed vs stale gauge precedence, partial refresh preservation), `PlaceSearch` (keyboard submit reuse, reset dropping late responses, offline local matches), `Singapore` (rain age limits, elapsed-time retry cooldown, rainfall snapshot cache recheck), `Headline` / `HomeForecast` (snow advice never says "brolly", regional expiry, hazardous air leading, rolling 24h window, local day boundary), and `Skylines` town art.
 - **`SkylineTest.kt`** (1 test): `renderAtlas()` draws every skyline in `Skylines.ids` in both day (`lit = false`) and night (`lit = true`) palettes into PNG sprite sheets saved to the app's `cacheDir` (`skyline-false.png`, `skyline-true.png`).
@@ -58,7 +58,7 @@ All current automated tests live in `app/src/androidTest/java/app/brolly/` and r
 Run a single test class:
 
 ```bash
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=app.brolly.WeatherTest
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.sume.brolly.WeatherTest
 ```
 
 ## Debugging scenes
@@ -68,18 +68,18 @@ Debug builds read optional `DebugSky` intent extras inside `MainActivity.onCreat
 ## Common extension tasks
 
 ### Add a country adapter
-1. Create a new object in `app/src/main/java/app/brolly/data/` (modeled on `Singapore.kt`) with:
+1. Create a new object in `app/src/main/java/uk/sume/brolly/data/` (modeled on `Singapore.kt`) with:
    - A `covers(place: Place): Boolean` bounding check.
    - A `suspend fun fetch(p: Place)` returning `Reading` objects in metric units (`°C`, `mm/h`, `km/h`, `%`), optional `AirQuality`, `Sky`, forecast periods, and daily outlook.
    - Shared snapshot caching and rate-limit cooldown if the API is national or rate-limited.
-2. Wire the adapter into `Repository.refresh()` (`app/src/main/java/app/brolly/data/Repository.kt`) alongside `Singapore`.
+2. Wire the adapter into `Repository.refresh()` (`app/src/main/java/uk/sume/brolly/data/Repository.kt`) alongside `Singapore`.
 3. Add a source attribution entry in `SettingsScreen.kt` (`About and data sources` disclosure) and `app/src/main/res/values/strings.xml`.
 4. Add unit/regression tests in `WeatherTest.kt` covering partial failures, freshness, and pinned stations.
 
 ### Add a city or Singapore town skyline
 1. Draw landmarks using the `Pen` DSL (units relative to a `390`-wide canvas, `y` positive upward from the ground line) in `Skylines.kt` (or `SingaporeArt.kt` / `MarinaBay.kt` for Singapore).
 2. Compose a `Skyline` from filler `Look` blocks and your landmark draw callbacks.
-3. Add one `Anchor(lat, lon, radiusKm, skyline)` (or `town(...)` for a Singapore town) in `Skylines.anchors` (`app/src/main/java/app/brolly/ui/scene/Skylines.kt`).
+3. Add one `Anchor(lat, lon, radiusKm, skyline)` (or `town(...)` for a Singapore town) in `Skylines.anchors` (`app/src/main/java/uk/sume/brolly/ui/scene/Skylines.kt`).
 4. Verify day and night rendering with `--es skyline <id>` or by running `SkylineTest.renderAtlas()`.
 
 ## Permissions and manifest flags
@@ -90,3 +90,11 @@ From `app/src/main/AndroidManifest.xml`:
 - `android:allowBackup="false"`: keeps saved places and caches strictly on device.
 - `android:enableOnBackInvokedCallback="true"`: predictive back support.
 - `android:supportsRtl="true"`: RTL layout support (note horizontal strip edge-fade checks `LayoutDirection.Rtl` in `HomeForecast.kt`).
+
+## Tagged releases
+
+Push a new tag on a trusted release commit, for example `git tag v0.1.0` followed by `git push origin v0.1.0`. Any new tag triggers the workflow. Git signatures are optional. Set the version name and increment the Play version code in `app/build.gradle.kts` before each subsequent release. The tag does not override either value.
+
+The draft GitHub release contains the signed APK. Download and unzip the Brolly-Play artifact from the Actions run to get the signed AAB for Play Console. Publishing is manual. Actions artifacts in this public repository are accessible to signed-in GitHub users.
+
+The workflow uses repository secrets `BROLLY_KEYSTORE_BASE64`, `BROLLY_KEY_ALIAS`, `BROLLY_STORE_PASSWORD` and `BROLLY_KEY_PASSWORD`. Keep the original keystore backed up outside Git. Limit repository write access to trusted maintainers.
