@@ -93,8 +93,8 @@ From `app/src/main/AndroidManifest.xml`:
 
 ## Tagged releases
 
-Push a new tag on a trusted release commit, for example `git tag v0.1.0` followed by `git push origin v0.1.0`. Any new tag triggers the workflow. Git signatures are optional. Set the version name and increment the Play version code in `app/build.gradle.kts` before each subsequent release. The tag does not override either value.
+Push a new tag on a trusted release commit, for example `git tag v1.0.0-beta.2` followed by `git push origin v1.0.0-beta.2`. Use `vX.Y.Z` for stable builds or add `-beta.N` or `-rc.N` for pre-releases. Android uses the tag without the leading v and the release workflow run number as its version code. Reruns reuse the code. Push a fresh tag for each new Play upload and preserve the workflow run counter.
 
-The draft GitHub release contains the signed APK. Download and unzip the Brolly-Play artifact from the Actions run to get the signed AAB for Play Console. Publishing is manual. Actions artifacts in this public repository are accessible to signed-in GitHub users.
+The draft GitHub release contains the signed APK. Download and unzip the versioned Brolly Play artifact from the Actions run to get the signed AAB for Play Console. Publishing is manual. Actions artifacts in this public repository are accessible to signed-in GitHub users.
 
 The workflow uses repository secrets `BROLLY_KEYSTORE_BASE64`, `BROLLY_KEY_ALIAS`, `BROLLY_STORE_PASSWORD` and `BROLLY_KEY_PASSWORD`. Keep the original keystore backed up outside Git. Limit repository write access to trusted maintainers.
