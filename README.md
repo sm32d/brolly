@@ -12,7 +12,7 @@
 [![Licence: GPL v3](https://img.shields.io/badge/Licence-GPLv3-blue.svg)](LICENSE)
 [![Website](https://img.shields.io/badge/Website-brolly.sume.uk-0EA5E9)](https://brolly.sume.uk)
 
-[**Join the Google Play closed test**](https://play.google.com/apps/testing/uk.sume.brolly) ·
+[**Closed test**](https://play.google.com/apps/testing/uk.sume.brolly) ·
 [Website](https://brolly.sume.uk) ·
 [Privacy](https://brolly.sume.uk/privacy/) ·
 [Releases](https://github.com/sm32d/brolly/releases)
@@ -65,9 +65,11 @@ model. See [docs/data-sources.md](docs/data-sources.md).
 
 ## 🚀 Get it
 
-Brolly is in **closed testing on Google Play** as `1.0.0-beta.1`:
-
-👉 **[Join the test](https://play.google.com/apps/testing/uk.sume.brolly)**
+Brolly is in **closed testing on Google Play** as `1.0.0-beta.1`. Closed tests
+aren't public: your Google account has to be on the tester list before the
+[opt-in link](https://play.google.com/apps/testing/uk.sume.brolly) works.
+Testers currently come via the AppHive and Testers Community Google Groups —
+or email [brolly@sume.uk](mailto:brolly@sume.uk) and ask to be added.
 
 Or build it yourself — see below. Feedback is very welcome at
 [brolly@sume.uk](mailto:brolly@sume.uk) or via
