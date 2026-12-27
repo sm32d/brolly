@@ -65,8 +65,12 @@ model. See [docs/data-sources.md](docs/data-sources.md).
 
 ## 🚀 Get it
 
-Brolly is in **closed testing on Google Play** as `1.0.0-beta.1`. Closed tests
-aren't public: your Google account has to be on the tester list before the
+**Meanwhile, grab the APK from the
+[latest GitHub release](https://github.com/sm32d/brolly/releases/latest)** —
+no tester list needed.
+
+Brolly is also in **closed testing on Google Play**. Closed tests aren't
+public: your Google account has to be on the tester list before the
 [opt-in link](https://play.google.com/apps/testing/uk.sume.brolly) works.
 Testers currently come via the AppHive and Testers Community Google Groups —
 or email [brolly@sume.uk](mailto:brolly@sume.uk) and ask to be added.
