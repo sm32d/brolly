@@ -3,6 +3,8 @@ package uk.sume.brolly
 import androidx.test.platform.app.InstrumentationRegistry
 import uk.sume.brolly.data.*
 import uk.sume.brolly.ui.headline
+import uk.sume.brolly.ui.airLabel
+import uk.sume.brolly.ui.airBandTone
 import uk.sume.brolly.ui.homeHours
 import uk.sume.brolly.ui.advice
 import uk.sume.brolly.ui.ageLabel
@@ -312,6 +314,72 @@ class WeatherTest {
         assertTrue(result.readings.first { it.kind == "rain" }.modelled)
         assertEquals(4.0, result.rainMmH, 0.001)
         assertEquals(context.getString(R.string.rain_now), headline(context, result))
+    }
+
+    @Test fun usAqiAndPsiHaveSeparateBoundaryLabels() {
+        val values = listOf(0, 50, 51, 100, 101, 150, 151, 200, 201, 300, 301, 500)
+        val usAqi = listOf(
+            AirBand.Good, AirBand.Good, AirBand.Moderate, AirBand.Moderate,
+            AirBand.UnhealthyForSensitiveGroups, AirBand.UnhealthyForSensitiveGroups,
+            AirBand.Unhealthy, AirBand.Unhealthy, AirBand.VeryUnhealthy, AirBand.VeryUnhealthy,
+            AirBand.Hazardous, AirBand.Hazardous,
+        )
+        val psi = listOf(
+            AirBand.Good, AirBand.Good, AirBand.Moderate, AirBand.Moderate,
+            AirBand.Unhealthy, AirBand.Unhealthy, AirBand.Unhealthy, AirBand.Unhealthy,
+            AirBand.VeryUnhealthy, AirBand.VeryUnhealthy, AirBand.Hazardous, AirBand.Hazardous,
+        )
+        assertEquals(usAqi, values.map { AirQuality(it, "AQI", "Model", now).band() })
+        assertEquals(psi, values.map { AirQuality(it, "PSI", "NEA", now).band() })
+        assertEquals("unhealthy for sensitive groups", airLabel(context, AirBand.UnhealthyForSensitiveGroups))
+    }
+
+    @Test fun airScaleLegendUsesCorrectRangesAndDistinctTones() {
+        val aqi = airBands("AQI")
+        val psi = airBands("PSI")
+        assertEquals(listOf(0, 51, 101, 151, 201, 301), aqi.map { it.low })
+        assertEquals(listOf(0, 51, 101, 201, 301), psi.map { it.low })
+        assertEquals(AirBand.entries.toList(), aqi.map { it.band })
+        assertEquals(AirBand.entries.filterNot { it == AirBand.UnhealthyForSensitiveGroups }, psi.map { it.band })
+        assertEquals(6, aqi.map { airBandTone("AQI", it.band) }.distinct().size)
+        assertEquals(5, psi.map { airBandTone("PSI", it.band) }.distinct().size)
+    }
+
+    @Test fun headlineUsesScaleSpecificAirLabelWhileFresh() {
+        fun reading(scale: String, value: Int) = weather.copy(
+            air = AirQuality(value, scale, "Test", now),
+            readings = listOf(rain, rain.copy(kind = "air", unit = scale, value = value.toDouble())),
+        )
+        val sensitive = context.getString(R.string.air_is, context.getString(R.string.air_unhealthy_sensitive_groups))
+        val unhealthy = context.getString(R.string.air_is, context.getString(R.string.air_unhealthy))
+        assertTrue(headline(context, reading("AQI", 101), now).startsWith(sensitive))
+        assertTrue(headline(context, reading("AQI", 150), now).startsWith(sensitive))
+        assertTrue(headline(context, reading("AQI", 151), now).startsWith(unhealthy))
+        assertTrue(headline(context, reading("PSI", 101), now).startsWith(unhealthy))
+        assertFalse(headline(context, reading("AQI", 150), now + 660000).contains(sensitive))
+    }
+
+    @Test fun singaporeFallbackKeepsUsAqiBand() = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory(context.cacheDir.toPath(), "air").toFile()
+        try {
+            val local = Singapore.Result(emptyList(), null, null, null, null, null, null, null, 0)
+            val repo = Repository(context, dir,
+                forecast = { _, time -> sample("").copy(observedAtMs = time) },
+                singapore = { local },
+                airQuality = { AirQuality(125, "AQI", "Open-Meteo", System.currentTimeMillis()) })
+            val result = repo.refresh(here)
+            assertEquals(AirBand.UnhealthyForSensitiveGroups, result.air!!.band())
+            val row = result.readings.first { it.kind == "air" }
+            assertEquals("AQI", row.unit)
+            assertTrue(row.modelled)
+            assertEquals(AirBand.UnhealthyForSensitiveGroups,
+                AirQuality(row.value.toInt(), row.unit, row.source, row.observedAtMs).band())
+            val warning = context.getString(R.string.air_is, context.getString(R.string.air_unhealthy_sensitive_groups))
+            assertTrue(headline(context, result, result.fetchedAtMs).startsWith(warning))
+        } finally {
+            dir.deleteRecursively()
+        }
+        Unit
     }
 
     @Test fun expiredAirAndUv() {

@@ -11,6 +11,7 @@ import uk.sume.brolly.data.PlaceWeather
 import uk.sume.brolly.data.Sky
 import uk.sume.brolly.data.UvBand
 import uk.sume.brolly.data.band
+import uk.sume.brolly.data.needsAttention
 import uk.sume.brolly.data.uvBand
 
 /** One honest sentence that answers the glance question: what is the sky doing and what changes next. */
@@ -59,7 +60,7 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
         uvWord != null -> c.getString(R.string.uv_is, uvWord)
         else -> null
     }
-    val urgentAir = air != null && air >= AirBand.Unhealthy
+    val urgentAir = air?.needsAttention() == true
     return (if (urgentAir) listOfNotNull(second, first) else listOfNotNull(first, second)).joinToString(" ")
 }
 
@@ -82,6 +83,7 @@ fun airLabel(c: Context, b: AirBand): String = c.getString(
     when (b) {
         AirBand.Good -> R.string.air_good
         AirBand.Moderate -> R.string.air_moderate
+        AirBand.UnhealthyForSensitiveGroups -> R.string.air_unhealthy_sensitive_groups
         AirBand.Unhealthy -> R.string.air_unhealthy
         AirBand.VeryUnhealthy -> R.string.air_very_unhealthy
         AirBand.Hazardous -> R.string.air_hazardous

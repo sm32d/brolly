@@ -125,21 +125,38 @@ data class WeatherState(
     val failed: Boolean = false,
 )
 
-/** Air quality bands: Singapore PSI and US AQI share the 0-50 / 51-100 / 101-150(200) structure closely enough for a glance label. */
-enum class AirBand { Good, Moderate, Unhealthy, VeryUnhealthy, Hazardous }
+/** Singapore PSI and US AQI use different bands; keep the legend and classification in sync. */
+enum class AirBand { Good, Moderate, UnhealthyForSensitiveGroups, Unhealthy, VeryUnhealthy, Hazardous }
 
-fun AirQuality.band(): AirBand = if (scale == "PSI") when {
-    value <= 50 -> AirBand.Good
-    value <= 100 -> AirBand.Moderate
-    value <= 200 -> AirBand.Unhealthy
-    value <= 300 -> AirBand.VeryUnhealthy
-    else -> AirBand.Hazardous
-} else when {
-    value <= 50 -> AirBand.Good
-    value <= 100 -> AirBand.Moderate
-    value <= 200 -> AirBand.Unhealthy
-    value <= 300 -> AirBand.VeryUnhealthy
-    else -> AirBand.Hazardous
+data class AirBandRange(val low: Int, val band: AirBand)
+
+private val psiBands = listOf(
+    AirBandRange(0, AirBand.Good),
+    AirBandRange(51, AirBand.Moderate),
+    AirBandRange(101, AirBand.Unhealthy),
+    AirBandRange(201, AirBand.VeryUnhealthy),
+    AirBandRange(301, AirBand.Hazardous),
+)
+
+private val usAqiBands = listOf(
+    AirBandRange(0, AirBand.Good),
+    AirBandRange(51, AirBand.Moderate),
+    AirBandRange(101, AirBand.UnhealthyForSensitiveGroups),
+    AirBandRange(151, AirBand.Unhealthy),
+    AirBandRange(201, AirBand.VeryUnhealthy),
+    AirBandRange(301, AirBand.Hazardous),
+)
+
+fun airBands(scale: String): List<AirBandRange> = if (scale == "PSI") psiBands else usAqiBands
+
+fun AirQuality.band(): AirBand = airBands(scale).let { ranges ->
+    (ranges.lastOrNull { value >= it.low } ?: ranges.first()).band
+}
+
+/** Air quality above moderate leads the headline, including risk to sensitive groups. */
+fun AirBand.needsAttention(): Boolean = when (this) {
+    AirBand.Good, AirBand.Moderate -> false
+    AirBand.UnhealthyForSensitiveGroups, AirBand.Unhealthy, AirBand.VeryUnhealthy, AirBand.Hazardous -> true
 }
 
 enum class UvBand { Low, Moderate, High, VeryHigh, Extreme }

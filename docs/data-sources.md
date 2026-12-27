@@ -99,11 +99,12 @@ Additional freshness checks:
 |---|---|---|---|
 | Good / Low | `0–50` | `0–50` | `< 3` |
 | Moderate | `51–100` | `51–100` | `3 to < 6` |
-| Unhealthy / High | `101–200` | `101–200` | `6 to < 8` |
+| Unhealthy for sensitive groups | — | `101–150` | — |
+| Unhealthy / High | `101–200` | `151–200` | `6 to < 8` |
 | Very Unhealthy / Very High | `201–300` | `201–300` | `8 to < 11` |
 | Hazardous / Extreme | `301+` | `301+` | `11+` |
 
-Note: both `PSI` and `AQI` branches in `AirQuality.band()` currently share the same cutoffs (`50 / 100 / 200 / 300`).
+The [NEA PSI](https://www.nea.gov.sg/our-services/pollution-control/air-pollution/faqs) has five categories, while [US AQI](https://www.airnow.gov/aqi/aqi-basics/) has six. Use the actual reading scale, including Open-Meteo AQI when PSI is unavailable, not the place’s country.
 
 ## Display-only unit conversion (`Fmt`)
 

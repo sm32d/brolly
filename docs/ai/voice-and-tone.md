@@ -13,7 +13,7 @@ Status: confirmed
 - "Brolly" across **all** English locales (umbrella advice, e.g., "Take a brolly", "Pack a brolly for later", "No brolly needed for now"), except for snow ("Snowing now", "Snow on the way").
 - "Measured" (recent station reading), "Estimated" (forecast model), "Delayed" (late NEA rain gauge), "Out of date" (stale reading).
 - "Places" (not "favourites" or "bookmarks") and "Readings" (not "telemetry" or "metrics").
-- Plain-language air and UV bands paired with numbers: "good", "moderate", "unhealthy", "very unhealthy", "hazardous"; "low", "moderate", "high", "very high", "extreme".
+- Plain-language air and UV bands paired with numbers: "good", "moderate", "unhealthy for sensitive groups" (US AQI only), "unhealthy", "very unhealthy", "hazardous"; "low", "moderate", "high", "very high", "extreme".
 - "Calm" vs "Follow system" for motion settings.
 - **Banned terms:** `"Oops!"` / `"Uh oh"` / `"Something went wrong"` (state the concrete cause and next step instead), `"Live"` for modelled or delayed readings, `"Guaranteed"` / `"100%"` rain promises for estimated 15-minute model timing, `"Favourites"` / `"Bookmarks"` (use `"Places"`), and `"Telemetry"` / `"Metrics"` (use `"Readings"`).
 

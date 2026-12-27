@@ -214,23 +214,37 @@ private fun MetricIcon(kind: String) {
     }
 }
 
-private val tones = listOf(0xFF80DBA1, 0xFFFFD783, 0xFFFFA371, 0xFFFF8089, 0xFFC6A0FA).map { Color(it) }
+private val uvTones = listOf(0xFF80DBA1, 0xFFFFD783, 0xFFFFA371, 0xFFFF8089, 0xFFC6A0FA).map { Color(it) }
+
+// Preserve PSI's existing five tones and use the six US AQI hues, lightened for the dark scene.
+internal fun airBandTone(scale: String, band: AirBand): Color = when (band) {
+    AirBand.Good -> uvTones[0]
+    AirBand.Moderate -> uvTones[1]
+    AirBand.UnhealthyForSensitiveGroups -> uvTones[2]
+    AirBand.Unhealthy -> uvTones[if (scale == "PSI") 2 else 3]
+    AirBand.VeryUnhealthy -> uvTones[if (scale == "PSI") 3 else 4]
+    AirBand.Hazardous -> if (scale == "PSI") uvTones[4] else Color(0xFFDA90AE)
+}
 
 @Composable
 private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: Boolean) {
     val uv = r.kind == "uv"
     val ctx = LocalContext.current
-    val limits = if (uv) listOf(0,3,6,8,11) else listOf(0,51,101,201,301)
-    val labels = if (uv) UvBand.entries.map { uvLabel(ctx,it) } else AirBand.entries.map { airLabel(ctx,it) }
+    val ranges = if (uv) emptyList() else airBands(r.unit)
+    val limits = if (uv) listOf(0,3,6,8,11) else ranges.map { it.low }
+    val labels = if (uv) UvBand.entries.map { uvLabel(ctx,it) } else ranges.map { airLabel(ctx,it.band) }
+    val tones = if (uv) uvTones else ranges.map { airBandTone(r.unit, it.band) }
     val value = if (uv) r.value else r.value.roundToInt().toDouble()
-    val band = if (uv) uvBand(value).ordinal else AirQuality(value.toInt(), r.unit, r.source, r.observedAtMs).band().ordinal
+    val airBand = if (uv) null else AirQuality(value.toInt(), r.unit, r.source, r.observedAtMs).band()
+    val band = if (uv) uvBand(value).ordinal else ranges.indexOfFirst { it.band == airBand }
     val next = limits.getOrNull(band+1)
     val fraction = if (next == null) .5f else ((value-limits[band])/(next-limits[band])).toFloat().coerceIn(0f,1f)
     var show by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Explain $title scale") { show = true }
         .padding(horizontal = 24.dp, vertical = 12.dp)
         .padding(end = if (hasChevrons) ChevronColumn else 0.dp)) {
-        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f ||
+            airBand == AirBand.UnhealthyForSensitiveGroups
         Row(verticalAlignment = Alignment.CenterVertically) {
             MetricIcon(r.kind)
             Spacer(Modifier.width(12.dp))
@@ -244,7 +258,7 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
                 IndexValue(uv, value, stale, labels[band], tones[band], Alignment.End)
             }
         }
-        BandTrack(band, fraction, stale, Modifier.padding(start = 36.dp, top = 8.dp))
+        BandTrack(tones, band, fraction, stale, Modifier.padding(start = 36.dp, top = 8.dp))
     }
     if (show) InfoSheet(title, { show = false }) {
         val number = if (uv) "%.1f".format(value) else value.toInt().toString()
@@ -254,11 +268,13 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
                 Spacer(Modifier.width(12.dp))
                 ReadingNumber(number, stale)
                 Spacer(Modifier.width(12.dp))
-                Text(labels[band].replaceFirstChar { it.uppercase() }, color = if (stale) Soft else tones[band],
+                Text(labels[band].replaceFirstChar { it.uppercase() },
+                    modifier = if (airBand == AirBand.UnhealthyForSensitiveGroups) Modifier.weight(1f) else Modifier,
+                    color = if (stale) Soft else tones[band],
                     style = MaterialTheme.typography.titleMedium)
             }
             ReadingSource(r, stale)
-            BandTrack(band, fraction, stale)
+            BandTrack(tones, band, fraction, stale)
             Text(if (uv) "Higher values mean stronger ultraviolet radiation." else
                 "Higher values mean more air pollution.", style = MaterialTheme.typography.bodyMedium, color = Soft)
         }
@@ -283,10 +299,10 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
 }
 
 @Composable
-private fun BandTrack(band: Int, fraction: Float, stale: Boolean, modifier: Modifier = Modifier) {
+private fun BandTrack(tones: List<Color>, band: Int, fraction: Float, stale: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier.fillMaxWidth().height(12.dp)) {
         val gap = 5.dp.toPx()
-        val width = (size.width - gap * 4) / 5
+        val width = (size.width - gap * (tones.size - 1)) / tones.size
         val radius = 2.dp.toPx()
         tones.forEachIndexed { i, tone ->
             val left = (width + gap) * i

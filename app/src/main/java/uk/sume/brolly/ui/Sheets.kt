@@ -266,10 +266,12 @@ private fun readingValue(ctx: android.content.Context, r: Reading): String = whe
 @Composable
 private fun ValueText(r: Reading, value: String) {
     val statusColor = when (r.kind) {
-        "air" -> when (AirQuality(r.value.roundToInt(), r.unit, r.source, r.observedAtMs).band()) {
-            AirBand.Good -> Color(0xFF7BD88F)
-            AirBand.Moderate -> Color(0xFFFFD98A)
-            else -> Color(0xFFFF997C)
+        "air" -> AirQuality(r.value.roundToInt(), r.unit, r.source, r.observedAtMs).band().let { band ->
+            if (r.unit != "PSI") airBandTone(r.unit, band) else when (band) {
+                AirBand.Good -> Color(0xFF7BD88F)
+                AirBand.Moderate -> Color(0xFFFFD98A)
+                else -> Color(0xFFFF997C)
+            }
         }
         "uv" -> when (uvBand(r.value)) {
             UvBand.Low -> Color(0xFF7BD88F)
@@ -781,7 +783,8 @@ private fun SavedRow(
                     val rowNow = rememberNow()
                     w?.air?.takeIf { it.value > 100 && w.active("air", rowNow) }?.let {
                         Text(airLabel(LocalContext.current, it.band()).replaceFirstChar { c -> c.uppercase() } + " · " + it.scale + " " + it.value,
-                            style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF997C))
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (it.scale == "PSI") Color(0xFFFF997C) else airBandTone(it.scale, it.band()))
                     }
                 }
                 if (w != null) Column(Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {

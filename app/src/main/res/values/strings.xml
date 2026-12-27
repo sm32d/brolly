@@ -23,6 +23,7 @@
 
     <string name="air_good">good</string>
     <string name="air_moderate">moderate</string>
+    <string name="air_unhealthy_sensitive_groups">unhealthy for sensitive groups</string>
     <string name="air_unhealthy">unhealthy</string>
     <string name="air_very_unhealthy">very unhealthy</string>
     <string name="air_hazardous">hazardous</string>
