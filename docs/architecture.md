@@ -79,7 +79,7 @@ All files live under `File(context.filesDir, "brolly")` and are written via `and
 
 ## Current location (`Locator`)
 
-- Uses Android's `LocationManager` (`NETWORK_PROVIDER`, `FUSED_PROVIDER` on API 31+, and `GPS_PROVIDER` only when `ACCESS_FINE_LOCATION` is granted) with a 10-minute freshness cutoff for `getLastKnownLocation`, otherwise a 15-second timeout per provider (`getCurrentLocation` on API 30+, `requestSingleUpdate` below).
+- Uses Android's `LocationManager` (`NETWORK_PROVIDER` and `FUSED_PROVIDER` on API 31+) with a 10-minute freshness cutoff for `getLastKnownLocation`, otherwise a 15-second timeout per provider (`getCurrentLocation` on API 30+, `requestSingleUpdate` below).
 - Geocodes via `Geocoder.getFromLocation`. Because Android often returns just `"Singapore"` inside the city-state, `Locator.name` falls back to `Singapore.areaName(lat, lon)` (nearest 2-hour forecast area within 3 km).
 - `HomeViewModel.locate` avoids redundant reverse-geocoding and weather reloads when a new fix is within **1,000 m** of the previous fix (unless the stored place still has a blank `country`).
 - `"My location"` (`id = "here"`) always stays pinned at the front of the list: `move()` forbids moving it or moving another place past it.

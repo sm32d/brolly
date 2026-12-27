@@ -157,7 +157,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         if (!ready || !repo.hereEnabled || locating) return
         if (!Locator.hasPermission(ctx)) { disableHere(); _here.value = HereStatus.Denied; return }
-        if (!force && System.currentTimeMillis() - lastFixAt < 5 * 60_000L) return
+        if (!Locator.isEnabled(ctx)) {
+            _here.value = HereStatus.LocationOff
+            return
+        }
+        if (!force && _here.value != HereStatus.LocationOff && System.currentTimeMillis() - lastFixAt < 5 * 60_000L) return
         locating = true
         val version = ++fixVersion
         viewModelScope.launch {
@@ -167,7 +171,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 val fix = Locator.current(ctx)
                 if (version != fixVersion) return@launch
                 if (fix == null) {
-                    _here.value = HereStatus.Unavailable
+                    _here.value = if (Locator.isEnabled(ctx)) HereStatus.Unavailable else HereStatus.LocationOff
                     return@launch
                 }
                 lastFixAt = System.currentTimeMillis()

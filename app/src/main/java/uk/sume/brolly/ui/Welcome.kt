@@ -94,10 +94,11 @@ fun WelcomeScreen(
 
     val hour = remember { java.time.LocalTime.now().hour }
     val busy = here == HereStatus.Locating
-    val title = stringResource(R.string.here_use)
+    val title = stringResource(if (here == HereStatus.LocationOff) R.string.location_settings else R.string.here_use)
     val note = when (here) {
         HereStatus.Locating -> stringResource(R.string.here_locating)
         HereStatus.Denied -> stringResource(R.string.here_denied)
+        HereStatus.LocationOff -> stringResource(R.string.location_off)
         HereStatus.Unavailable -> stringResource(R.string.here_unavailable)
         else -> stringResource(R.string.welcome_privacy)
     }

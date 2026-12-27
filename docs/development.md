@@ -86,7 +86,7 @@ Debug builds read optional `DebugSky` intent extras inside `MainActivity.onCreat
 
 From `app/src/main/AndroidManifest.xml`:
 - `INTERNET`, `ACCESS_NETWORK_STATE`: weather requests and `ConnectivityManager` offline detection.
-- `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (`android.hardware.location` `required="false"`): requested only when the user taps **Use my location**. Coarse location alone is supported.
+- `ACCESS_COARSE_LOCATION` (`android.hardware.location` `required="false"`): requested only when the user taps **Use my location**. Coarse location alone is supported.
 - `android:allowBackup="false"`: keeps saved places and caches strictly on device.
 - `android:enableOnBackInvokedCallback="true"`: predictive back support.
 - `android:supportsRtl="true"`: RTL layout support (note horizontal strip edge-fade checks `LayoutDirection.Rtl` in `HomeForecast.kt`).

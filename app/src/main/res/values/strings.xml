@@ -130,6 +130,8 @@
     <string name="here_use_sub">Weather where you are, first in your list</string>
     <string name="here_locating">Finding you…</string>
     <string name="here_denied">Location is not allowed for Brolly. Tap to allow it.</string>
+    <string name="location_settings">Open location settings</string>
+    <string name="location_off">Location is off on this device. Turn it on or search for a place.</string>
     <string name="here_unavailable">Could not find you. Check location is on, then tap to retry.</string>
     <string name="here_icon_desc">Your current location</string>
     <string name="remove_place">Remove %1$s</string>

@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where "My location" stands. Off until the person turns it on from the Places page. */
-enum class HereStatus { Off, Locating, On, Denied, Unavailable }
+enum class HereStatus { Off, Locating, On, Denied, LocationOff, Unavailable }
 
 /**
  * Where the phone is, without Google Play services: the platform LocationManager and Geocoder only.
@@ -30,8 +30,12 @@ object Locator {
     private const val FRESH_MS = 10 * 60_000L
 
     fun hasPermission(ctx: Context): Boolean =
-        ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun isEnabled(ctx: Context): Boolean =
+        ctx.getSystemService(LocationManager::class.java)?.let {
+            androidx.core.location.LocationManagerCompat.isLocationEnabled(it)
+        } == true
 
     /** A recent fix if the system has one, otherwise a fresh one (up to 15 s), otherwise null. */
     @Suppress("MissingPermission")
@@ -41,8 +45,6 @@ object Locator {
         val providers = buildList {
             add(LocationManager.NETWORK_PROVIDER)
             if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
-            // GPS needs the precise permission; a coarse-only grant would throw
-            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) add(LocationManager.GPS_PROVIDER)
         }.filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
 
         val known = (providers + LocationManager.PASSIVE_PROVIDER)

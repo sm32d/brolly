@@ -33,16 +33,20 @@ class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
 
     // Approximate is enough for weather; the system lets the person grant just that.
-    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.any { it }) vm.enableHere() else vm.hereDenied()
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.enableHere() else vm.hereDenied()
     }
 
     /** Tap on "Use my location": ask, or send the person to settings if Android will no longer show the prompt. */
     private fun useHere() {
+        if (vm.here.value == HereStatus.LocationOff && !Locator.isEnabled(this)) {
+            startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            return
+        }
         if (Locator.hasPermission(this)) { vm.enableHere(); return }
         val blocked = vm.here.value == HereStatus.Denied && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (blocked) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-        else askLocation.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
+        else askLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     override fun onResume() {
@@ -83,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 var showSettings by remember { mutableStateOf(false) }
                 val here by vm.here.collectAsStateWithLifecycle()
                 val places = saved.map { p ->
-                    if (p.id == Locator.HERE_ID && here in listOf(HereStatus.Unavailable, HereStatus.Locating))
+                    if (p.id == Locator.HERE_ID && here in listOf(HereStatus.LocationOff, HereStatus.Unavailable, HereStatus.Locating))
                         p.copy(region = "Last known location") else p
                 }
                 // After a tap on "Use my location", land on it once it has arrived; give up if it never will.

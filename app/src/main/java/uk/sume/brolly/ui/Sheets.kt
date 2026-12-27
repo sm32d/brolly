@@ -803,11 +803,12 @@ private fun UseHereRow(status: uk.sume.brolly.data.HereStatus, onClick: () -> Un
         when (status) {
             uk.sume.brolly.data.HereStatus.Locating -> R.string.here_locating
             uk.sume.brolly.data.HereStatus.Denied -> R.string.here_denied
+            uk.sume.brolly.data.HereStatus.LocationOff -> R.string.location_off
             uk.sume.brolly.data.HereStatus.Unavailable -> R.string.here_unavailable
             else -> R.string.here_use_sub
         },
     )
-    val title = stringResource(R.string.here_use)
+    val title = stringResource(if (status == uk.sume.brolly.data.HereStatus.LocationOff) R.string.location_settings else R.string.here_use)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(enabled = !busy, onClick = onClick)
