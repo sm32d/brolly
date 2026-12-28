@@ -31,6 +31,12 @@ import uk.sume.brolly.ui.PlacesScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
+    private var widgetIntent by mutableStateOf<Intent?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        widgetIntent = intent
+    }
 
     // Approximate is enough for weather; the system lets the person grant just that.
     private val askLocation = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -62,6 +68,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) widgetIntent = intent
         lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 while (true) {
@@ -98,6 +105,18 @@ class MainActivity : ComponentActivity() {
                 }
                 val shownId = currentId ?: places.firstOrNull()?.id
                 val loaded by vm.loaded.collectAsStateWithLifecycle()
+                var destination by remember { mutableStateOf<Intent?>(null) }
+                LaunchedEffect(widgetIntent, loaded) {
+                    if (!loaded) return@LaunchedEffect
+                    val request = widgetIntent ?: return@LaunchedEffect
+                    val id = request.getStringExtra("widgetPlace") ?: return@LaunchedEffect
+                    if (places.any { it.id == id }) {
+                        showSettings = false
+                        focusId = id
+                        destination = request
+                    }
+                    widgetIntent = null
+                }
 
                 // No places yet (first launch, or the last one went away): ask, never assume.
                 if (places.isEmpty()) {
@@ -152,6 +171,8 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     focusPlaceId = focusId,
+                    destination = destination,
+                    onArrived = { destination = null },
                     onFocused = { focusId = null },
                 )
 

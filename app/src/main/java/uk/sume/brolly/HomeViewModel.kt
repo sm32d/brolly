@@ -22,7 +22,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
-    private val repo = Repository(app)
+    private val access = uk.sume.brolly.data.WeatherAccess.get(app)
+    private val repo = access.repository
+    private fun redrawWidgets() = uk.sume.brolly.widgets.Widgets.changed(getApplication())
     // Main-thread queue. A swipe promotes the visible page without cancelling other downloads.
     private val pending = linkedMapOf<String, suspend () -> Unit>()
     private var running = 0
@@ -146,7 +148,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         repo.hereEnabled = false
         _here.value = HereStatus.Off
         _places.update { list -> list.filterNot { it.id == Locator.HERE_ID } }
-        viewModelScope.launch { repo.saveHere(null) }
+        viewModelScope.launch { repo.saveHere(null); redrawWidgets() }
     }
 
     /**
@@ -191,6 +193,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                         else listOf(place) + list
                     }
                     repo.saveHere(place)
+                    redrawWidgets()
                     if (version != fixVersion) return@launch
                     refresh(Locator.HERE_ID, force = true)
                 }
@@ -231,13 +234,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         pending[placeId] = task@{
             if (versions[placeId] != version) return@task
             val began = SystemClock.elapsedRealtime()
-            val result = runCatching { repo.refresh(place) }
+            val result = runCatching { access.refresh(place) { versions[placeId] == version } }
             if (result.isFailure) delay((700L - (SystemClock.elapsedRealtime() - began)).coerceAtLeast(0L))
             if (versions[placeId] != version) return@task
             put(placeId) { state ->
                 result.getOrNull()?.let { WeatherState(weather = it) } ?: state.copy(loading = false, failed = true)
             }
-            result.getOrNull()?.let { runCatching { repo.store(it) } }
+            if (result.getOrNull() != null) redrawWidgets()
         }
         drain()
     }
@@ -248,7 +251,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (_places.value.any { it.id == place.id }) return
         val next = _places.value + place
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next) }
+        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
         refresh(place.id, force = true)
     }
 
@@ -257,7 +260,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val next = _places.value.filterNot { it.id == id }
         if (next.isEmpty()) return
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next) }
+        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
     }
 
     /** Undo for remove: put the place back where it was. */
@@ -265,14 +268,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (_places.value.any { it.id == place.id }) return
         val next = _places.value.toMutableList().apply { add(index.coerceIn(0, size), place) }
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next) }
+        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
     }
 
     /** Make one station drive the hero for a reading kind, remembered for this place. */
     fun pinStation(placeId: String, kind: String, station: String) {
         val next = _places.value.map { if (it.id == placeId) it.copy(pinned = if (station.isEmpty()) it.pinned - kind else it.pinned + (kind to station)) else it }
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next) }
+        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
         lastTry.remove(placeId)
         refresh(placeId, force = true)
     }

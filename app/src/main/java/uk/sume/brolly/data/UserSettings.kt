@@ -17,6 +17,7 @@ data class Prefs(
     val rain: RainUnit = RainUnit.MmH,
     val wind: WindUnit = WindUnit.Kmh,
     val motion: MotionMode = MotionMode.System,
+    val widgetMinutes: Int = 30,
 )
 
 /**
@@ -30,7 +31,10 @@ object UserSettings {
     var prefs by mutableStateOf(Prefs())
         private set
 
-    fun init(context: Context) {
+    private lateinit var app: Context
+
+    @Synchronized fun init(context: Context) {
+        app = context.applicationContext
         if (store != null) return
         val sp = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
         store = sp
@@ -39,6 +43,7 @@ object UserSettings {
             rain = sp.read("rain", RainUnit.MmH),
             wind = sp.read("wind", WindUnit.Kmh),
             motion = sp.read("motion", MotionMode.System),
+            widgetMinutes = sp.getInt("widgetMinutes", 30),
         )
     }
 
@@ -50,7 +55,9 @@ object UserSettings {
             ?.putString("rain", next.rain.name)
             ?.putString("wind", next.wind.name)
             ?.putString("motion", next.motion.name)
+            ?.putInt("widgetMinutes", next.widgetMinutes)
             ?.apply()
+        if (store != null) uk.sume.brolly.widgets.Widgets.changed(app, reschedule = true)
     }
 
     private inline fun <reified T : Enum<T>> android.content.SharedPreferences.read(key: String, default: T): T =

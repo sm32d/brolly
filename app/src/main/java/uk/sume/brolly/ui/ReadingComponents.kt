@@ -45,7 +45,7 @@ internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: (
                 val date = java.time.Instant.ofEpochMilli(day.dayStartMs)
                     .atOffset(java.time.ZoneOffset.ofTotalSeconds(day.offsetS))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()),
+                    Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]),
                         Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.titleSmall, color = OnScene)
                     Text(Fmt.tempInt(day.lowC), Modifier.width(52.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End, style = MaterialTheme.typography.titleMedium, color = Soft)
                     TemperatureTrack(day, low, high, Modifier.weight(1f).padding(horizontal = 12.dp).height(6.dp),
@@ -67,16 +67,22 @@ internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: (
 @Composable
 internal fun TemperatureTrack(day: DayPoint, low: Double, high: Double, modifier: Modifier, progress: Float = 1f) {
     Canvas(modifier) {
-        val span = high - low
-        val radius = size.height / 2
-        fun x(temp: Double) = if (span <= 0) center.x else
-            radius + (size.width - size.height) * ((temp - low) / span).toFloat().coerceIn(0f, 1f)
-        val start = x(day.lowC)
-        drawLine(Soft.copy(alpha = .24f), Offset(radius, center.y), Offset(size.width - radius, center.y),
-            size.height, StrokeCap.Round)
-        drawLine(RainBlue, Offset(start, center.y), Offset(start + (x(day.highC) - start) * progress, center.y),
-            size.height, StrokeCap.Round)
+        drawTemperatureTrack(day, low, high, progress)
     }
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTemperatureTrack(
+    day: DayPoint, low: Double, high: Double, progress: Float = 1f,
+) {
+    val span = high - low
+    val radius = size.height / 2
+    fun x(temp: Double) = if (span <= 0) center.x else
+        radius + (size.width - size.height) * ((temp - low) / span).toFloat().coerceIn(0f, 1f)
+    val start = x(day.lowC)
+    drawLine(Soft.copy(alpha = .24f), Offset(radius, center.y), Offset(size.width - radius, center.y),
+        size.height, StrokeCap.Round)
+    drawLine(RainBlue, Offset(start, center.y), Offset(start + (x(day.highC) - start) * progress, center.y),
+        size.height, StrokeCap.Round)
 }
 
 @Composable

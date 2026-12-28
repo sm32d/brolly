@@ -139,7 +139,7 @@ fun SkyGlyph(sky: Sky, isDay: Boolean, modifier: Modifier = Modifier, size: Dp =
     Canvas(modifier.size(size)) { drawSkyGlyph(sky, isDay) }
 }
 
-private fun DrawScope.drawSkyGlyph(sky: Sky, isDay: Boolean) {
+internal fun DrawScope.drawSkyGlyph(sky: Sky, isDay: Boolean) {
     val s = this.size.minDimension
     val sun = Color(0xFFFFD257)
     val cloud = Color(0xFFE9EEF8)

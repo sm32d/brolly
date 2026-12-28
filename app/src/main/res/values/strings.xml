@@ -213,5 +213,10 @@
     <string name="remove_saved">Swipe left to remove a saved place</string>
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
+    <string name="widget_regional">Regional</string>
+    <string name="widget_regional_description">Morning, afternoon and night forecasts for Singapore</string>
+    <string name="regional_choose">Choose a place in Singapore</string>
+    <string name="regional_add">Add a Singapore place in Brolly</string>
+    <string name="regional_unavailable">Regional forecast unavailable</string>
 </resources>
 

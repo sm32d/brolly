@@ -2,6 +2,18 @@
 
 Brolly is a single-module native Android app (`:app`, package `uk.sume.brolly`) built with Kotlin, Jetpack Compose, and Material 3 (with selective Expressive components). There is no backend server, no user account system, no Google Play services dependency, and no third-party DI or networking framework.
 
+## Home screen widgets
+
+The launcher hosts seven RemoteViews providers. WidgetSetup stores one place ID per Android widget ID in private preferences. Current location resolves through the last foreground fix. Removing a place or turning off location replaces the old display with a setup action.
+
+WidgetWorker uses a unique network-constrained periodic WorkManager request. The interval defaults to 30 minutes. Manual mode and removal of the final widget cancel the request. Android can postpone execution, so views show timestamps in the place’s time zone. A static widget cannot change its advice until the next redraw.
+
+Regional uses the next three unexpired periods from Singapore’s regional 24-hour outlook. A one-time WorkManager job redraws cached data at the next period boundary, subject to Android scheduling delays. This works offline and makes no network request, including in manual mode. Tapping Regional selects the regional strip when periods are available. Hourly selects the Open-Meteo strip.
+
+WeatherAccess owns the process-wide repository. Overlapping foreground and worker requests share a result for the same place, coordinates and station pins. Independent cities retain the foreground queue’s concurrency. After a successful write, the widget renderer reads the same on-device cache as the app.
+
+Widget taps pass a stable place ID and section to MainActivity. The pager selects the place after loading, then its list selects the destination. Outlook sends separate requests for current conditions and daily rows.
+
 ## Package layout
 
 ```text

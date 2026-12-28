@@ -11,6 +11,7 @@ import uk.sume.brolly.ui.ageLabel
 import uk.sume.brolly.ui.freshSample
 import uk.sume.brolly.ui.scene.Skylines
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
@@ -18,6 +19,28 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 
 class WeatherTest {
+    @Test fun widgetsJoinForegroundRefreshOnlyForTheSamePlace() = runBlocking {
+        val first = Place("city-one", "London", lat = 51.5, lon = -0.1)
+        val second = first.copy(id = "city-two", name = "Paris", lat = 48.8, lon = 2.3)
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val access = WeatherAccess(Repository(context, File(context.cacheDir, "widget-refresh"),
+            forecast = { p, time ->
+                calls.add(p.id)
+                if (p == first) gate.await()
+                sample("").copy(observedAtMs = time)
+            }, airQuality = { null }))
+        kotlinx.coroutines.withTimeout(15000) {
+            val foreground = async { access.refresh(first) { true } }
+            val widget = async { access.refresh(first) { true } }
+            assertNotNull(access.refresh(second) { true })
+            gate.complete(Unit)
+            assertSame(foreground.await(), widget.await())
+            assertEquals(1, calls.count { it == first.id })
+            assertNull(access.refresh(first) { false })
+        }
+    }
+
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val now = 3600000L
 

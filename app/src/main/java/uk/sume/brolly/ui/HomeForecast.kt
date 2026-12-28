@@ -42,13 +42,15 @@ import java.time.ZoneId
 import java.util.Date
 import java.util.TimeZone
 
+internal class ForecastRequest(val hourly: Boolean)
+
 private val singaporeZone = ZoneId.of("Asia/Singapore")
 
 private fun OutlookPeriod.startsTomorrow(now: Long) =
     Instant.ofEpochMilli(startMs).atZone(singaporeZone).toLocalDate() >
         Instant.ofEpochMilli(now).atZone(singaporeZone).toLocalDate()
 
-private fun OutlookPeriod.label(now: Long): Int {
+internal fun OutlookPeriod.label(now: Long): Int {
     val tomorrow = startsTomorrow(now)
     return when (Instant.ofEpochMilli(startMs).atZone(singaporeZone).hour) {
         in 0..4 -> R.string.outlook_overnight
@@ -58,17 +60,22 @@ private fun OutlookPeriod.label(now: Long): Int {
     }
 }
 
+internal fun OutlookPeriod.daylight(now: Long): Boolean = when {
+    text.contains("(Night)", ignoreCase = true) -> false
+    text.contains("(Day)", ignoreCase = true) -> true
+    else -> when (label(now)) {
+        R.string.outlook_morning, R.string.outlook_afternoon,
+        R.string.outlook_tomorrow_morning, R.string.outlook_tomorrow_afternoon -> true
+        else -> false
+    }
+}
+
 @Composable
 private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
     Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).height(IntrinsicSize.Max)) {
         periods.forEach { period ->
             val label = period.label(now)
-            val day = when {
-                period.text.contains("(Night)", ignoreCase = true) -> false
-                period.text.contains("(Day)", ignoreCase = true) -> true
-                else -> label == R.string.outlook_morning || label == R.string.outlook_afternoon ||
-                    label == R.string.outlook_tomorrow_morning || label == R.string.outlook_tomorrow_afternoon
-            }
+            val day = period.daylight(now)
             val active = now in period.startMs until period.endMs
             Column(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
@@ -211,12 +218,15 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HomeForecast(w: PlaceWeather, now: Long) {
+internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastRequest? = null) {
     val ctx = LocalContext.current
     val periods = w.regionalPeriods(now)
     val saved = now - w.fetchedAtMs >= 3_600_000L
     val hours = if (saved) w.futureHours(now) else w.homeHours(now)
     var preferHourly by rememberSaveable(w.placeId) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(forecastRequest) {
+        if (forecastRequest != null) preferHourly = forecastRequest.hourly
+    }
     val hourly = periods.isEmpty() || (preferHourly && hours.isNotEmpty())
     // Viewing model hours leaves the local NEA recommendation in place.
     val recommendation = advice(ctx, w, now, periods, hours.take(6))

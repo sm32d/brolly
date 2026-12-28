@@ -1,0 +1,15 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/scene" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:importantForAccessibility="no" android:src="@drawable/widget_surface"/>
+    <LinearLayout android:id="@+id/widget_content" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:paddingHorizontal="14dp" android:paddingVertical="10dp">
+        <include layout="@layout/widget_summary"/>
+        <LinearLayout android:id="@+id/forecast" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:gravity="center" android:orientation="horizontal"/>
+        <TextView android:id="@+id/stamp" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#C5D2EB" android:textSize="10sp" />
+    </LinearLayout>
+</FrameLayout>

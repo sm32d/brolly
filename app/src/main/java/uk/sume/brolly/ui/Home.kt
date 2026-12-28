@@ -118,6 +118,8 @@ fun HomeFeed(
     /** The leftmost page, like Discover beside a home screen. Receives whether it is the page on screen. */
     placesPage: @Composable (active: Boolean) -> Unit,
     focusPlaceId: String? = null,
+    destination: android.content.Intent? = null,
+    onArrived: () -> Unit = {},
     onFocused: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -169,6 +171,8 @@ fun HomeFeed(
             val state = states[place.id] ?: WeatherState(loading = true)
             val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
             PlacePage(
+                destination = destination?.takeIf { it.getStringExtra("widgetPlace") == place.id },
+                onArrived = onArrived,
                 place = place,
                 state = state,
                 offline = offline,
@@ -215,6 +219,8 @@ fun HomeFeed(
 
 @Composable
 private fun PlacePage(
+    destination: android.content.Intent?,
+    onArrived: () -> Unit,
     place: Place,
     state: WeatherState,
     offline: Boolean,
@@ -249,6 +255,24 @@ private fun PlacePage(
         }
         val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
+        var forecastRequest by remember(place.id) { androidx.compose.runtime.mutableStateOf<ForecastRequest?>(null) }
+        LaunchedEffect(destination, settled, w != null) {
+            if (!settled || destination == null || w == null) return@LaunchedEffect
+            val section = destination.getStringExtra("widgetSection")
+            if (section == "Hourly" || section == "Regional") {
+                forecastRequest = ForecastRequest(hourly = section == "Hourly")
+            }
+            androidx.compose.runtime.withFrameNanos { }
+            val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
+            val air = groups.indexOf("air")
+            val index = when {
+                section == "Daily" && list.layoutInfo.totalItemsCount > groups.size + 4 -> 2
+                section == "Air" && air >= 0 -> list.layoutInfo.totalItemsCount - groups.size - 1 + air
+                else -> 0
+            }
+            list.scrollToItem(index.coerceAtLeast(0))
+            onArrived()
+        }
         val infoHeight = remember(place.id) { androidx.compose.runtime.mutableIntStateOf(0) }
         val gap = with(LocalDensity.current) { 8.dp.toPx() }
         val skySpace = (viewportHeight * 0.26f).coerceAtMost(250.dp)
@@ -321,7 +345,8 @@ private fun PlacePage(
                         Empty(state, onTryAgain)
                     } else {
                         Info(
-                            place, w, nextName, onNext, prevName, onPrev,
+                            forecastRequest, place, w, nextName, onNext, prevName, onPrev,
+
                             showAge = state.failed || offline,
                             onReadings = { kind ->
                                 val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
@@ -361,6 +386,7 @@ private fun PlacePage(
 
 @Composable
 private fun Info(
+    forecastRequest: ForecastRequest?,
     place: Place,
     w: PlaceWeather,
     nextName: String?,
@@ -437,7 +463,7 @@ private fun Info(
                 )
             }
         }
-        HomeForecast(w, now)
+        HomeForecast(w, now, forecastRequest)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) {

@@ -209,7 +209,7 @@ private fun DayRow(d: DayPoint, rangeMin: Double, rangeMax: Double) {
     val date = java.time.Instant.ofEpochMilli(d.dayStartMs).atOffset(off).toLocalDate()
     val isTomorrow = date == java.time.Instant.now().atOffset(off).toLocalDate().plusDays(1)
     val name = if (isTomorrow) stringResource(R.string.day_tomorrow)
-        else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+        else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, androidx.compose.ui.platform.LocalConfiguration.current.locales[0])
     val word = d.summary ?: stringResource(skyWordRes(d.sky))
     val chance = d.rainChance?.takeIf { it >= 30 }
     Column(Modifier.fillMaxWidth()) {

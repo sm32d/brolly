@@ -185,6 +185,16 @@ fun SettingsScreen(
                     }
 
                     item {
+                        Setting(
+                            "Widget refresh",
+                            listOf(15 to "15 min", 30 to "30 min", 60 to "1 hr", 180 to "3 hr", 0 to "Manual only"),
+                            prefs.widgetMinutes,
+                            sample = if (prefs.widgetMinutes == 0) "Refresh in Brolly to update your widgets."
+                                else "Applies to all widgets. Android may delay updates to save battery.",
+                        ) { v -> UserSettings.update { it.copy(widgetMinutes = v) } }
+                    }
+
+                    item {
                         Disclosure(stringResource(R.string.settings_bars)) {
                             Bar(Freshness.Live, stringResource(R.string.legend_measured), stringResource(R.string.bars_live_body))
                             Bar(Freshness.Model, stringResource(R.string.legend_estimated), stringResource(R.string.bars_model_body))

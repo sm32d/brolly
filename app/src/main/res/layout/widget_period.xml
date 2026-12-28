@@ -1,0 +1,19 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/period" android:layout_width="0dp" android:layout_weight="1"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:gravity="center" android:paddingHorizontal="2dp">
+    <TextView android:id="@+id/period_name" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center"
+        android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFF"
+        android:fontFamily="sans-serif-medium" android:textSize="13sp"/>
+    <TextView android:id="@+id/period_time" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center"
+        android:includeFontPadding="false" android:maxLines="1" android:textColor="#C5D2EB"
+        android:textSize="10sp"/>
+    <ImageView android:id="@+id/period_icon" android:layout_width="32dp"
+        android:layout_height="32dp" android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/period_weather" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:gravity="center" android:ellipsize="end"
+        android:includeFontPadding="false" android:lines="2" android:textColor="#EBF1FF"
+        android:textSize="12sp"/>
+</LinearLayout>

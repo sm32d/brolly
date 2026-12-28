@@ -42,6 +42,11 @@ Applies to: branding, UI, icons, store listing
 
 ## Decisions
 
+### 2026-12-28: Home screen widgets share one refresh schedule
+Type: decision
+Why: Each widget can follow a different saved place, but users chose one interval for the whole family, defaulting to 30 minutes. A current-location widget follows the last fix obtained in Brolly. Background weather updates must never initiate a new location fix.
+Applies to: widget setup, WorkManager, location privacy
+
 ### 2026-12-10: Platform-only location without Google Play services
 Type: decision
 Why: Avoids Play services dependency and keeps the app open-source/free-software friendly. Uses platform `LocationManager` and `Geocoder` with coarse location sufficient for weather.
