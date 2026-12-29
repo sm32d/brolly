@@ -48,10 +48,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private val versions = mutableMapOf<String, Long>()
     private var fixVersion = 0L
-    private fun invalidate(id: String) {
+    private var pendingHere: Place? = null
+
+    private fun invalidate(id: String, keepWeather: Boolean = false) {
+        pendingHere = null
         versions[id] = (versions[id] ?: 0L) + 1
         pending.remove(id)
-        _states.update { it - id }
+        if (keepWeather) put(id) { it.copy(loading = false) } else _states.update { it - id }
         lastTry.remove(id)
     }
 
@@ -124,7 +127,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _places.value = list
             _loaded.value = true
             if (repo.hereEnabled) _here.value = HereStatus.Locating
-            list.sortedBy { it.id != visible }.forEach { refresh(it.id, force = true, feedback = false) }
+            list.sortedBy { it.id != visible }.forEach { refresh(it.id) }
             ready = true
             locate(force = true)
         }
@@ -181,13 +184,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 if (old != null) android.location.Location.distanceBetween(old.lat, old.lon, fix.latitude, fix.longitude, apart)
                 // a spot that only got the plain label (offline, or a bare "Singapore") is named again on the next fix
                 val unnamed = old != null && old.country.isBlank()
-                val moved = old == null || apart[0] > 1_000f || unnamed
-                if (moved) {
+                val moved = old == null || apart[0] > 1_000f
+                if (!moved && pendingHere != null) invalidate(Locator.HERE_ID, keepWeather = true)
+                if (moved || unnamed) {
                     _here.value = HereStatus.Locating
-                    val place = Locator.name(ctx, fix.latitude, fix.longitude, ctx.getString(R.string.here_name))
+                    val lat = if (moved) fix.latitude else requireNotNull(old).lat
+                    val lon = if (moved) fix.longitude else requireNotNull(old).lon
+                    val place = Locator.name(ctx, lat, lon, ctx.getString(R.string.here_name))
                     // the repository may have been switched off while the fix was coming
                     if (!repo.hereEnabled || version != fixVersion) return@launch
-                    invalidate(Locator.HERE_ID)
+                    // Keep the last known place and its readings together until the new fix has weather.
+                    if (moved && _states.value[Locator.HERE_ID]?.weather != null) {
+                        invalidate(Locator.HERE_ID, keepWeather = true)
+                        pendingHere = place
+                        refresh(Locator.HERE_ID, force = true, feedback = false)
+                        return@launch
+                    }
+                    if (moved) invalidate(Locator.HERE_ID)
                     _places.update { list ->
                         if (list.any { it.id == Locator.HERE_ID }) list.map { if (it.id == Locator.HERE_ID) place else it }
                         else listOf(place) + list
@@ -195,7 +208,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     repo.saveHere(place)
                     redrawWidgets()
                     if (version != fixVersion) return@launch
-                    refresh(Locator.HERE_ID, force = true)
+                    if (moved) refresh(Locator.HERE_ID, force = true)
                 }
                 _here.value = HereStatus.On
             } finally {
@@ -216,10 +229,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refresh(placeId: String, force: Boolean = false, feedback: Boolean = true) {
         if (lastTry.containsKey(placeId) && _states.value[placeId]?.loading == true) return
-        val place = _places.value.firstOrNull { it.id == placeId } ?: return
+        val replacement = pendingHere?.takeIf { placeId == Locator.HERE_ID }
+        val place = replacement ?: _places.value.firstOrNull { it.id == placeId } ?: return
         val now = System.currentTimeMillis()
         val ageMs = _states.value[placeId]?.weather?.let { now - it.fetchedAtMs } ?: Long.MAX_VALUE
-        if (!force && ageMs in 0L until 5 * 60_000L) return
+        if (!force && replacement == null && ageMs in 0L until 5 * 60_000L) return
         val attemptedAt = SystemClock.elapsedRealtime()
         val elapsed = lastTry[placeId]?.let { attemptedAt - it } ?: Long.MAX_VALUE
         if (elapsed in 0L until 20_000L) {
@@ -237,10 +251,23 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val result = runCatching { access.refresh(place) { versions[placeId] == version } }
             if (result.isFailure) delay((700L - (SystemClock.elapsedRealtime() - began)).coerceAtLeast(0L))
             if (versions[placeId] != version) return@task
-            put(placeId) { state ->
-                result.getOrNull()?.let { WeatherState(weather = it) } ?: state.copy(loading = false, failed = true)
+            val weather = result.getOrNull()
+            if (replacement != null) {
+                if (weather != null) {
+                    pendingHere = null
+                    _places.update { list -> list.map { if (it.id == placeId) replacement else it } }
+                    _here.value = HereStatus.On
+                } else {
+                    _here.value = HereStatus.Unavailable
+                }
             }
-            if (result.getOrNull() != null) redrawWidgets()
+            put(placeId) { state ->
+                weather?.let { WeatherState(weather = it) } ?: state.copy(loading = false, failed = true)
+            }
+            if (weather != null) {
+                if (replacement != null) repo.saveHere(replacement)
+                redrawWidgets()
+            }
         }
         drain()
     }

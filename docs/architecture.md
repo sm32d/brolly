@@ -57,7 +57,7 @@ app/src/main/java/uk/sume/brolly/
    - Loads the last known `here.json` (if enabled) plus saved places from `places.json` (falling back to `places.backup`).
    - Immediately hydrates `_states` from cached `w-<id>.json` files so the app opens usable before any network response arrives.
    - Marks `_loaded = true` (prevents `WelcomeScreen` from flashing while disk reads are still in flight).
-   - Enqueues refreshes for all places, prioritizing the currently visible place.
+   - Uses the same five-minute freshness check as foreground resume. Missing or stale places refresh in place, with the visible place first. Only the top status indicator shows loading.
    - Marks `ready = true` and triggers `locate(force = true)`.
 3. **`MainActivity.onResume`** checks if location permission was just granted in Android settings while the app was backgrounded, then triggers `vm.refreshAll()`.
 4. **Empty state:** While `places.isEmpty()` and `loaded` is true, `WelcomeScreen` overlays the screen asking the user to opt into location or search. The app never invents a default city.
@@ -67,7 +67,7 @@ app/src/main/java/uk/sume/brolly/
 `HomeViewModel` owns a main-thread FIFO queue (`pending: LinkedHashMap<String, suspend () -> Unit>`) capped at **3 concurrent refreshes** (`running < 3`).
 
 - **Swipe prioritization:** When `onPageSettled` calls `show(id)`, `visible` is updated so the next dequeued task favors the visible page without cancelling already-running downloads.
-- **Stale-result protection:** Each place carries a monotonic `versions[id]` counter. `invalidate(id)` (e.g., on location move or disabling "My location") bumps the version, clears cached UI state, removes queued tasks, and resets `lastTry`. Late responses whose captured version no longer matches are discarded.
+- **Stale-result protection:** Each place carries a monotonic `versions[id]` counter. Invalidation bumps the version, removes queued tasks and resets `lastTry`. Late responses whose captured version no longer matches are discarded. Disabling location clears its readings. After a move, `pendingHere` holds the new fix while the last known place and readings stay together until replacement weather succeeds. A name lookup alone keeps the existing coordinates and cache.
 - **Freshness and retry limits:**
   - Background/resume refreshes skip places fetched within the last **5 minutes** (`ageMs < 300_000L`).
   - Non-manual refreshes enforce a **20-second** per-place cooldown (`lastTry` via `SystemClock.elapsedRealtime()`). If a user explicitly triggers `pullAll()` while every place is within 20 s, a short toast reports how recently it was checked.

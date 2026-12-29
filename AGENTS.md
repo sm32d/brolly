@@ -10,6 +10,7 @@ Native Android weather and air-quality app where each saved place is a full-scre
 - Force a sky scene (debug builds only): `adb shell am start -n uk.sume.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
 
 ## Rules
+- After app or widget changes, always install the verified debug build on the user's connected phone as an in-place update. Preserve app data and report whether installation succeeded.
 - Store and compare weather data in metric units (`°C`, `mm/h`, `km/h`) everywhere inside `uk.sume.brolly.data`. Convert only at display time through `Fmt` in `app/src/main/java/uk/sume/brolly/ui/Units.kt`.
 - Keep all weather data and saved places on device only (`android:allowBackup="false"`).
 - Never replace a usable observed reading with a modelled or stale value during a partial refresh (see `Repository.refresh` in `app/src/main/java/uk/sume/brolly/data/Repository.kt`).

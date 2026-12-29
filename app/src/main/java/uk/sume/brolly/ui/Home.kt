@@ -661,22 +661,19 @@ private fun TopStatus(state: WeatherState, offline: Boolean, modifier: Modifier)
             }
         } else {
             AnimatedVisibility(state.loading, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
-                LoadingIndicator(Modifier.size(44.dp), color = Color.White)
+                val label = stringResource(R.string.loading_sky)
+                LoadingIndicator(Modifier.size(44.dp).semantics { contentDescription = label }, color = Color.White)
             }
         }
     }
 }
 
-/**
- * A place with nothing to show yet: reading the sky, or unable to. Set bottom-left on a dark ground like the hero,
- * never over the bare skyline. Try again answers at once: the button turns into a spinner for at least a beat, and a
- * second failure says so instead of looking like nothing happened.
- */
+/** Show recovery actions only when there is no cached weather. TopStatus owns loading. */
 @Composable
 private fun BoxScope.Empty(state: WeatherState, onTryAgain: () -> Unit) {
     var tried by remember { androidx.compose.runtime.mutableStateOf(false) }
     val coralInk = Color(0xFF2B0A02)
-    val failure = (state.failed && !state.loading) || (tried && state.loading)
+    if (!state.failed && !(tried && state.loading)) return
     Column(
         Modifier.align(Alignment.BottomStart).fillMaxWidth()
             .drawBehind {
@@ -686,32 +683,23 @@ private fun BoxScope.Empty(state: WeatherState, onTryAgain: () -> Unit) {
             .padding(start = 24.dp, end = 24.dp, top = 120.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (failure) {
-            Text(stringResource(R.string.error_title), style = MaterialTheme.typography.headlineMedium, color = OnScene)
-            Text(
-                stringResource(if (tried && !state.loading) R.string.error_still else R.string.error_body),
-                style = MaterialTheme.typography.bodyLarge, color = OnSceneSoft,
-            )
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = { tried = true; onTryAgain() },
-                enabled = !state.loading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Coral, contentColor = coralInk,
-                    // busy, not disabled: it stays coral so the tap visibly took
-                    disabledContainerColor = Coral, disabledContentColor = coralInk,
-                ),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) {
-                if (state.loading) {
-                    LoadingIndicator(Modifier.size(28.dp), color = coralInk)
-                    Spacer(Modifier.size(10.dp))
-                }
-                Text(stringResource(if (state.loading) R.string.action_trying else R.string.action_retry), style = MaterialTheme.typography.titleMedium)
-            }
-        } else {
-            LoadingIndicator(Modifier.size(56.dp), color = Color.White)
-            Text(stringResource(R.string.loading_sky), style = MaterialTheme.typography.titleMedium, color = OnScene)
+        Text(stringResource(R.string.error_title), style = MaterialTheme.typography.headlineMedium, color = OnScene)
+        Text(
+            stringResource(if (tried && !state.loading) R.string.error_still else R.string.error_body),
+            style = MaterialTheme.typography.bodyLarge, color = OnSceneSoft,
+        )
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { tried = true; onTryAgain() },
+            enabled = !state.loading,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Coral, contentColor = coralInk,
+                // busy, not disabled: it stays coral so the tap visibly took
+                disabledContainerColor = Coral, disabledContentColor = coralInk,
+            ),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        ) {
+            Text(stringResource(if (state.loading) R.string.action_trying else R.string.action_retry), style = MaterialTheme.typography.titleMedium)
         }
     }
 }
