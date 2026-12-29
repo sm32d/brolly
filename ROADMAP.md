@@ -18,46 +18,55 @@ Guiding principles (unchanged):
 - Full-screen, code-drawn live sky per saved place — 8 conditions, day/night, 23
   city skylines plus 7 Singapore towns, all honoring reduced motion.
 - Current conditions, 48-hour hourly forecast, 15-minute rain nowcast with
-  countdown, and a 7-day daily forecast.
+  countdown, 7-day daily forecast, and today's sunrise/sunset daylight arc in
+  local time.
 - Singapore layer: station-level temperature, rainfall, humidity and wind
-  readings (pin your preferred station), NEA PSI, two-hour area nowcast, 24-hour
-  regional periods, and a 4-day outlook.
+  readings (pin your preferred station), wind direction compass, NEA PSI,
+  two-hour area nowcast in the regional strip, 24-hour regional periods, and a
+  4-day outlook.
 - Global layer: Open-Meteo forecast and US AQI fallback, worldwide place search.
-- Trust layer: freshness encoded by shape and words (never colour alone),
-  visible source attribution, cache-first launch that works offline.
-- Seven configurable home-screen widgets sharing one refresh schedule.
-- Unit settings (°C/°F, mm/h/in/h, km/h/mph/m/s), Calm motion mode, dark-first
-  theme, dynamic type, and 48dp touch targets throughout.
+- Trust layer: adaptive Readings grid with station picker and optional **Show
+  sources** switch, calm monochrome freshness icons (shape and words, never
+  colour alone), cache-first launch that works offline, and externalized UI
+  strings ready for localization.
+- Opt-in per-place **rain alerts** for fixed saved places via on-device
+  WorkManager polling (no Firebase, no Play services, no server). Singapore uses
+  NEA area forecasts and optional gauge-based end notices; elsewhere Open-Meteo
+  estimates changes up to 30 minutes ahead.
+- Seven configurable home-screen widgets sharing one refresh schedule, with
+  sky/skyline watermarks and `Hourly`/`Daily` data curves.
+- Redesigned Settings, Space Grotesk Light hero numeral (SIL OFL 1.1), unit
+  settings (°C/°F, mm/h/in/h, km/h/mph/m/s), Calm motion mode (lightning
+  disabled), unified `Coral` accent, dynamic type, and 48dp touch targets.
 
-## Phase 1 — Small wins
+## Phase 1 — Small wins *(shipped in v1.0.0-beta.3)*
 
-Data the app already fetches (or can fetch with one parameter) that users expect:
+Completed:
 
-- **Wind direction** in Readings only. Show where the wind comes from, an arrow
-  pointing where it blows, and the source of the direction estimate.
-- **Today's sunrise and sunset** in the daily forecast, in the place's local time.
-- **String externalization.** Move all remaining hard-coded UI strings to
-  `strings.xml`, bundling the Space Grotesk face (SIL OFL 1.1) for the hero
-  numeral, and switching lightning flashes fully off under Calm/reduced motion.
-  This unblocks localization.
+- **Wind direction** in Readings, showing where the wind comes from, a downwind
+  compass arrow, and the source/age of the direction estimate.
+- **Today's sunrise and sunset** daylight arc in the daily forecast, in the
+  place's local time.
+- **String externalization**, bundled **Space Grotesk Light** (SIL OFL 1.1) for
+  the hero numeral, and lightning flashes switched off under Calm/reduced
+  motion.
 
 Deliberately not changing: the forecast stays at 7 days. A longer horizon from a
 single model reads as more precise than it is.
 
-## Phase 2 — Alerts and notifications
+## Phase 2 — Alerts and notifications *(partially shipped in v1.0.0-beta.3)*
 
 The highest-value gap versus every well-reviewed weather app: warnings that
 reach you without opening the app.
 
-- **Rain alerts** for fixed saved places. Singapore uses NEA area forecasts and
-  optional gauge-based end notices. Elsewhere, Open-Meteo estimates changes up
-  to 30 minutes ahead. Missing data is never reported as dry or wet.
-- **Severe weather alerts** from verified official feeds where available.
-  See [coverage research](docs/severe-weather-feeds.md).
-- Per-place on/off controls, notification channels, and honest lead-time copy.
-- Delivery is on-device WorkManager polling — no Firebase, no Play services, no
-  server. Periodic checks have a minimum interval of 15 minutes. The app says so
-  instead of pretending to be instant.
+- **Shipped:** **Rain alerts** for fixed saved places, with per-place on/off
+  controls, notification channels, optional rain-ending/stopped notices, and
+  honest lead-time copy. Singapore uses NEA area forecasts and nearby gauges;
+  elsewhere, Open-Meteo estimates changes up to 30 minutes ahead. Delivery runs
+  on-device via WorkManager (15-minute minimum interval) — no Firebase, no Play
+  services, no server.
+- **Next:** **Severe weather alerts** from verified official feeds where
+  available. See [coverage research](docs/severe-weather-feeds.md).
 
 ## Phase 3 — Air quality depth
 
