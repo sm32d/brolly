@@ -77,6 +77,26 @@ internal class WidgetView(
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA9081025)), startY = horizon * .76f))
                 } else {
                     drawRect(Brush.linearGradient(listOf(Color(0xAA0D1830), Color(0xDB101A34), Color(0xFA0B1228))))
+                    if (kind == Kind.Regional && weather != null) {
+                        val periods = weather.regionalPeriods(now).take(3)
+                        periods.forEachIndexed { index, period ->
+                            if (period.wet) {
+                                val column = (size.width - 28 * factor) / periods.size
+                                val left = 14 * factor + index * column
+                                val middle = Offset(left + column / 2, size.height * .64f)
+                                drawRect(Brush.radialGradient(listOf(Color(0x333B87D6), Color.Transparent),
+                                    center = middle, radius = minOf(column * .74f, size.height * .66f)))
+                                val drops = kotlin.random.Random(42 + index)
+                                repeat(18) {
+                                    val x = left + column * drops.nextFloat()
+                                    val y = size.height * (.28f + .67f * drops.nextFloat())
+                                    val length = factor * (3 + drops.nextFloat() * 6)
+                                    drawLine(RainBlue.copy(alpha = .09f), Offset(x, y),
+                                        Offset(x - length * .35f, y + length), factor, StrokeCap.Round)
+                                }
+                            }
+                        }
+                    }
                     val wet = weather?.sky in setOf(Sky.Rain, Sky.Drizzle, Sky.Thunder)
                     if (kind == Kind.Brolly && weather != null && (wet ||
                             (weather.hasFreshNowcast(now) && weather.nowcastText?.let(Singapore::isWet) == true) ||
@@ -319,11 +339,14 @@ internal class WidgetView(
                 } else {
                     val gap = if (room >= 146) (6 * density).toInt() else (2 * density).toInt()
                     setViewPadding(R.id.forecast, 0, gap, 0, 0)
+                    val sg = ZoneId.of("Asia/Singapore")
+                    val today = Instant.ofEpochMilli(now).atZone(sg).toLocalDate()
+                    val spansDays = Instant.ofEpochMilli(periods.last().startMs).atZone(sg).toLocalDate() > today
                     periods.forEach { period ->
-                        addView(R.id.forecast, regionalCell(period, (width - 28) / periods.size, room))
+                        addView(R.id.forecast, regionalCell(period, (width - 28) / periods.size, room, spansDays))
                     }
                 }
-                stamp("NEA", w.fetchedAtMs, top = true)
+                stamp("NEA forecast", w.fetchedAtMs, top = true)
             }
             Kind.Hourly -> {
                 val hours = w.futureHours(now).take(count)
@@ -358,35 +381,44 @@ internal class WidgetView(
         }
     }
 
-    private fun regionalCell(period: OutlookPeriod, cellWidth: Int, room: Float): RemoteViews {
+    private fun regionalCell(period: OutlookPeriod, cellWidth: Int, room: Float, spansDays: Boolean): RemoteViews {
         val zone = ZoneId.of("Asia/Singapore")
         val start = Instant.ofEpochMilli(period.startMs).atZone(zone)
         val end = Instant.ofEpochMilli(period.endMs).atZone(zone)
         val active = now in period.startMs until period.endMs
         val clock = DateTimeFormatter.ofPattern("HH:mm")
-        val timing = when {
-            active -> "Until " + clock.format(end)
-            start.toLocalDate() != Instant.ofEpochMilli(now).atZone(zone).toLocalDate() ->
-                DateTimeFormatter.ofPattern("EEE HH:mm").format(start)
-            else -> clock.format(start) + "–" + clock.format(end)
+        val timing = clock.format(start) + "–" + clock.format(end)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val tomorrow = start.toLocalDate() > today
+        val name = c.getString(period.label(now)).removePrefix("This ").removePrefix("Tomorrow ")
+        val title = when {
+            tomorrow -> DateTimeFormatter.ofPattern("EEE").format(start) + " " + name.lowercase()
+            start.toLocalDate() < today -> c.getString(R.string.outlook_overnight)
+            else -> name.replaceFirstChar { it.uppercase() }
         }
-        val title = c.getString(period.label(now)).removePrefix("This ").removePrefix("Tomorrow ")
-            .replaceFirstChar { it.uppercase() }
         val condition = period.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() }
         val compact = cellWidth / scale < 83 || room < 134
-        val space = if (room >= 146) (4 * c.resources.displayMetrics.density).toInt() else 0
+        val density = c.resources.displayMetrics.density
+        val space = ((if (room >= 146) 3 else 1) * density).toInt()
+        val titleSize = when {
+            compact && spansDays -> 10
+            compact -> 11
+            spansDays -> 12
+            else -> 13
+        }
         return RemoteViews(c.packageName, R.layout.widget_period).apply {
-            label(R.id.period_name, title, if (compact) 11 else 13)
+            label(R.id.period_name, title, titleSize)
             label(R.id.period_time, timing, if (compact) 9 else 10)
-            setViewPadding(R.id.period_time, 0, 0, 0, space)
-            setViewPadding(R.id.period_weather, 0, space, 0, 0)
+            setViewPadding(R.id.period_time, 0, space, 0, space)
+            setViewPadding(R.id.period_weather, 0, space / 2, 0, 0)
             label(R.id.period_weather, condition, if (compact) 11 else 12)
             if (period.wet) setTextColor(R.id.period_weather, RainBlue.toArgb())
             if (active) setInt(R.id.period, "setBackgroundResource", R.drawable.regional_active)
             Singapore.skyFromForecast(period.text)?.let { sky ->
                 setImageViewBitmap(R.id.period_icon, bitmap(80, 80) { drawSkyGlyph(sky, period.daylight(now)) })
             }
-            setContentDescription(R.id.period, "$title, $timing, $condition")
+            val prefix = if (active) "Current period, " else ""
+            setContentDescription(R.id.period, "$prefix$title, $timing, $condition")
         }
     }
 

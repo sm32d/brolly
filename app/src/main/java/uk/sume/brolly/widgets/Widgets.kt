@@ -110,8 +110,11 @@ object Widgets {
                 ?.takeIf { kind != Kind.Regional || Singapore.covers(it) }
             val weather = place?.let { repo.cached(it) }
             if (kind == Kind.Regional && weather != null) {
+                val zone = java.time.ZoneId.of("Asia/Singapore")
+                val midnight = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+                    .plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                 for (period in weather.regionalPeriods(now)) {
-                    boundary = minOf(boundary, if (period.startMs > now) period.startMs else period.endMs)
+                    boundary = minOf(boundary, midnight, if (period.startMs > now) period.startMs else period.endMs)
                 }
             }
             val options = host.getAppWidgetOptions(id)
