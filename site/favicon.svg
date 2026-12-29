@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="bg" x1="54" y1="0" x2="54" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0C1438"/>
+      <stop offset="1" stop-color="#18245E"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect width="108" height="108" rx="24"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="108" height="108" fill="url(#bg)"/>
+    <g transform="translate(54 54) scale(1.16) translate(-54 -52)">
+      <path fill="#FFD98A" stroke="#121C4D" stroke-width="1.6" stroke-linejoin="round"
+        d="M23,55 C23,37 37,24 54,24 Q42,33 38.5,55 Q30.75,50.5 23,55 Z"/>
+      <path fill="#EAF0FC" stroke="#121C4D" stroke-width="1.6" stroke-linejoin="round"
+        d="M54,24 Q42,33 38.5,55 Q46.25,50.5 54,55 Z"/>
+      <path fill="#9CC7FF" stroke="#121C4D" stroke-width="1.6" stroke-linejoin="round"
+        d="M54,24 L54,55 Q61.75,50.5 69.5,55 Q66,33 54,24 Z"/>
+      <path fill="#6A82CF" stroke="#121C4D" stroke-width="1.6" stroke-linejoin="round"
+        d="M54,24 Q66,33 69.5,55 Q77.25,50.5 85,55 C85,37 71,24 54,24 Z"/>
+      <path fill="none" stroke="#FF5A36" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"
+        d="M54,54 L54,76 C54,82.5 46.2,82.5 46.2,76.8"/>
+      <circle cx="54" cy="24" r="2.6" fill="#FF5A36"/>
+    </g>
+  </g>
+</svg>

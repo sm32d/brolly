@@ -67,72 +67,40 @@ internal class WidgetView(
                         drawRect(Brush.horizontalGradient(listOf(colors.top, colors.top, Color.Transparent),
                             endX = size.width - cityWidth * .66f))
                     }
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.ground2, Color(0xFF10192E)),
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, colors.ground2, Ink),
                         startY = horizon - 14 * factor, endY = horizon + 14 * factor))
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0E172C)), startY = horizon))
-                    drawRect(Brush.horizontalGradient(listOf(Color(0xAC081025), Color(0x12081025))))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF05060F).copy(alpha = 0.88f)), startY = horizon))
+                    drawRect(Brush.horizontalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.68f), Color(0xFF05060F).copy(alpha = 0.08f))))
                     if (kind == Kind.Outlook) {
-                        drawRect(Brush.verticalGradient(listOf(Color(0x99081025), Color.Transparent), endY = horizon * .66f))
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.60f), Color.Transparent), endY = horizon * .66f))
                     }
-                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xA9081025)), startY = horizon * .76f))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF05060F).copy(alpha = 0.68f)), startY = horizon * .76f))
                 } else {
-                    drawRect(Brush.linearGradient(listOf(Color(0xAA0D1830), Color(0xDB101A34), Color(0xFA0B1228))))
-                    if (kind == Kind.Regional && weather != null) {
-                        val periods = weather.regionalPeriods(now).take(3)
-                        periods.forEachIndexed { index, period ->
-                            if (period.wet) {
-                                val column = (size.width - 28 * factor) / periods.size
-                                val left = 14 * factor + index * column
-                                val middle = Offset(left + column / 2, size.height * .64f)
-                                drawRect(Brush.radialGradient(listOf(Color(0x333B87D6), Color.Transparent),
-                                    center = middle, radius = minOf(column * .74f, size.height * .66f)))
-                                val drops = kotlin.random.Random(42 + index)
-                                repeat(18) {
-                                    val x = left + column * drops.nextFloat()
-                                    val y = size.height * (.28f + .67f * drops.nextFloat())
-                                    val length = factor * (3 + drops.nextFloat() * 6)
-                                    drawLine(RainBlue.copy(alpha = .09f), Offset(x, y),
-                                        Offset(x - length * .35f, y + length), factor, StrokeCap.Round)
-                                }
-                            }
-                        }
-                    }
-                    val wet = weather?.sky in setOf(Sky.Rain, Sky.Drizzle, Sky.Thunder)
-                    if (kind == Kind.Brolly && weather != null && (wet ||
-                            (weather.hasFreshNowcast(now) && weather.nowcastText?.let(Singapore::isWet) == true) ||
-                            weather.regionalPeriods(now).any { it.wet } ||
-                            weather.homeHours(now).take(6).any { (it.rainChance ?: 0) >= 60 })) {
-                        // A still rain texture, concentrated at the umbrella end.
-                        drawRect(Brush.radialGradient(listOf(Color(0x403886D2), Color.Transparent),
-                            center = Offset(size.width, size.height * .5f), radius = size.width * .7f))
-                        val drops = kotlin.random.Random(42)
-                        repeat(36) {
-                            val x = size.width * (.42f + drops.nextFloat() * .64f)
-                            val y = size.height * drops.nextFloat()
-                            val length = factor * (3 + drops.nextFloat() * 8)
-                            drawLine(RainBlue.copy(alpha = .13f * x / size.width), Offset(x, y),
-                                Offset(x - length * .38f, y + length), factor, StrokeCap.Round)
-                        }
-                    }
+                    drawRect(Ink)
+                    drawRect(Color(0xFF05060F).copy(alpha = 0.25f))
                 }
             }
         }
     }
 
-    private fun airScale(air: AirQuality): Bitmap = bitmap((width - 28) * 2, 24) {
+    private fun airScale(air: AirQuality): Bitmap = bitmap((width - 32) * 2, 24) {
         val factor = 2f
         val bands = airBands(air.scale)
-        val step = size.width / bands.size
+        val gap = 4f * factor
+        val step = (size.width - gap * (bands.size - 1)) / bands.size
         val y = size.height / 2
+        val radius = 2f * factor
         bands.forEachIndexed { index, band ->
-            val x = index * step
+            val left = index * (step + gap)
+            val active = band.band == air.band()
             val tone = airBandTone(air.scale, band.band)
-            drawLine(tone, Offset(x + 3 * factor, y), Offset(x + step - 3 * factor, y),
-                4 * factor, StrokeCap.Round)
-            if (band.band == air.band()) {
-                val center = Offset(x + step / 2, y)
-                drawCircle(Color.White, 5 * factor, center)
-                drawCircle(Color(0xFF111A35), 2 * factor, center)
+            drawLine(if (active) tone else Soft.copy(alpha = .2f),
+                Offset(left + radius, y), Offset(left + step - radius, y),
+                radius * 2, StrokeCap.Round)
+            if (active) {
+                val center = Offset(left + step / 2, y)
+                drawCircle(Ink, 6 * factor, center)
+                drawCircle(tone, 4 * factor, center)
             }
         }
     }
@@ -165,8 +133,8 @@ internal class WidgetView(
             fun dp(value: Int) = (value * density + .5f).toInt()
             setOnClickPendingIntent(R.id.widget_content, main)
             setViewVisibility(R.id.forecast, View.GONE)
-            setViewPadding(R.id.widget_content, dp(14), 0, dp(14), 0)
-            setViewPadding(R.id.reading, 0, dp(6), 0, 0)
+            setViewPadding(R.id.widget_content, dp(16), 0, dp(16), 0)
+            setViewPadding(R.id.reading, 0, dp(8), 0, 0)
             setViewPadding(R.id.advice_detail, 0, dp(4), 0, 0)
         } else {
             setOnClickPendingIntent(R.id.summary, main)
@@ -202,7 +170,7 @@ internal class WidgetView(
             val pattern = if (format(time, "yyyyDDD") == format(now, "yyyyDDD")) "HH:mm" else "d MMM HH:mm"
             val clock = format(time, pattern)
             val short = source.removeSuffix(" Meteorological Station").removeSuffix(" via data.gov.sg")
-            val available = width - if (top) 98 else 31
+            val available = width - if (top) 100 else 32
             val text = listOf(short, if (source == w.tempSource && !w.tempModelled) c.getString(R.string.station_short) else "")
                 .filter { it.isNotBlank() }.map { "$clock · $it" }
                 .firstOrNull { fits(it, 10, available) } ?: clock
@@ -221,7 +189,7 @@ internal class WidgetView(
             setViewVisibility(key, View.VISIBLE)
             setImageViewBitmap(key, image)
         }
-        val count = forecastCount(width - 28, scale)
+        val count = forecastCount(width - 32, scale)
         val spacious = when (kind) {
             Kind.Outlook -> room >= 218
             Kind.Hourly -> room >= 138
@@ -245,7 +213,7 @@ internal class WidgetView(
                 // Reserve the same baseline for hours with unknown probability.
                 cell.label(R.id.low, chance?.let { "$it%" } ?: " ", 12)
                 if (chance == null) cell.setViewVisibility(R.id.low, View.INVISIBLE)
-                cell.setTextColor(R.id.low, 0xFFA9D4FF.toInt())
+                cell.setTextColor(R.id.low, Coral.toArgb())
                 cell.setContentDescription(R.id.low, chance?.let { c.getString(R.string.precip_chance, it) })
             } else cell.label(R.id.low, low?.let { Fmt.tempInt(it) }, if (spacious) 14 else 12)
             addView(R.id.forecast, cell)
@@ -288,7 +256,7 @@ internal class WidgetView(
                 }
                 if (showIcon) symbol(bitmap(72, 72) {
                     if (w.sky == Sky.Snow || w.snowNext) drawSkyGlyph(Sky.Snow, w.isDay)
-                    else drawWidgetUmbrella()
+                    else drawWidgetUmbrella(urgent = title == c.getString(R.string.take_brolly))
                 })
                 val rain = w.readings.firstOrNull { it.kind == "rain" }
                 val measured = w.active("rain", now) && w.rainMmH >= .1 && rain?.modelled == false
@@ -337,13 +305,13 @@ internal class WidgetView(
                     label(R.id.primary, c.getString(R.string.regional_unavailable), 14)
                     setInt(R.id.primary, "setMaxLines", 2)
                 } else {
-                    val gap = if (room >= 146) (6 * density).toInt() else (2 * density).toInt()
+                    val gap = if (room >= 146) (8 * density).toInt() else (4 * density).toInt()
                     setViewPadding(R.id.forecast, 0, gap, 0, 0)
                     val sg = ZoneId.of("Asia/Singapore")
                     val today = Instant.ofEpochMilli(now).atZone(sg).toLocalDate()
                     val spansDays = Instant.ofEpochMilli(periods.last().startMs).atZone(sg).toLocalDate() > today
                     periods.forEach { period ->
-                        addView(R.id.forecast, regionalCell(period, (width - 28) / periods.size, room, spansDays))
+                        addView(R.id.forecast, regionalCell(period, (width - 32) / periods.size, room, spansDays))
                     }
                 }
                 stamp(c.getString(R.string.nea_forecast), w.fetchedAtMs, top = true)
@@ -372,7 +340,7 @@ internal class WidgetView(
                 val title = DateTimeFormatter.ofPattern("EEE").format(
                     Instant.ofEpochMilli(it.dayStartMs).atOffset(ZoneOffset.ofTotalSeconds(it.offsetS)))
                 val range = if (showRanges) {
-                    val trackWidth = ((width - 28) / days.size - 10).coerceAtLeast(12)
+                    val trackWidth = ((width - 32) / days.size - 8).coerceAtLeast(12)
                     bitmap(trackWidth * 3, 12) { drawTemperatureTrack(it, min, max) }
                 } else null
                 column(title, it.sky, true, it.highC, it.lowC, range = range)
@@ -412,7 +380,7 @@ internal class WidgetView(
             setViewPadding(R.id.period_time, 0, space, 0, space)
             setViewPadding(R.id.period_weather, 0, space / 2, 0, 0)
             label(R.id.period_weather, condition, if (compact) 11 else 12)
-            if (period.wet) setTextColor(R.id.period_weather, RainBlue.toArgb())
+            setTextColor(R.id.period_weather, (if (active) OnScene else Soft).toArgb())
             if (active) setInt(R.id.period, "setBackgroundResource", R.drawable.regional_active)
             Singapore.skyFromForecast(period.text)?.let { sky ->
                 setImageViewBitmap(R.id.period_icon, bitmap(80, 80) { drawSkyGlyph(sky, period.daylight(now)) })
@@ -422,11 +390,12 @@ internal class WidgetView(
         }
     }
 
-    private fun DrawScope.drawWidgetUmbrella() {
+    private fun DrawScope.drawWidgetUmbrella(urgent: Boolean) {
+        val tint = if (urgent) Coral else OnScene
         val stroke = Stroke(5f, cap = StrokeCap.Round)
-        drawArc(Color.White, 180f, 180f, false, Offset(6f, 12f), Size(60f, 52f), style = stroke)
-        drawLine(Color.White, Offset(6f, 38f), Offset(66f, 38f), 5f, StrokeCap.Round)
-        drawLine(Color.White, Offset(36f, 38f), Offset(36f, 58f), 5f)
-        drawArc(Color.White, 0f, 180f, false, Offset(20f, 50f), Size(16f, 16f), style = stroke)
+        drawArc(tint, 180f, 180f, false, Offset(6f, 12f), Size(60f, 52f), style = stroke)
+        drawLine(tint, Offset(6f, 38f), Offset(66f, 38f), 5f, StrokeCap.Round)
+        drawLine(tint, Offset(36f, 38f), Offset(36f, 58f), 5f)
+        drawArc(tint, 0f, 180f, false, Offset(20f, 50f), Size(16f, 16f), style = stroke)
     }
 }
