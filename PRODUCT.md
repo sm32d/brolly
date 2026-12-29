@@ -34,7 +34,8 @@ Used outdoors on a phone, often one-handed, in sun or rain, in short glances. Da
 - English first, i18n-ready (Singapore also uses Chinese, Malay and Tamil).
 - Known data gaps: Singapore UV, lightning and dengue-cluster endpoints returned 404; dengue incidence dataset is yearly only. Open-Meteo is free for non-commercial use only (10,000 calls/day).
 - Decided: custom component styling with selective Material 3 Expressive pieces (e.g. loading indicator); animation and transition quality is a top priority; tablet is not required for v1.
-- Undecided: monetisation, notification delivery mechanism.
+- Decided: notifications arrive via on-device WorkManager polling (no Firebase, no Play services, no server); see `ROADMAP.md`.
+- Undecided: monetisation.
 
 ## Brand Commitments
 

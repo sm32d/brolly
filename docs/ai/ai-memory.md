@@ -42,6 +42,11 @@ Applies to: branding, UI, icons, store listing
 
 ## Decisions
 
+### 2026-12-29: Roadmap locked (`ROADMAP.md`, mirrored on the website)
+Type: decision
+Why: Owner confirmed the phase order and trade-offs from a full codebase audit plus competitor review analysis: Phase 1 small wins (wind direction — already fetched but never rendered — sunrise/sunset, string externalization); forecast stays at 7 days; Phase 2 alerts, both rain start/end and severe weather via Open-Meteo's free alerts API, delivered by on-device WorkManager polling only (resolves the notification-delivery question; no FCM/Play services); Phase 3 per-pollutant air quality (the NEA PSI payload already carries pollutants that are currently discarded); Phase 4 Simplified Chinese; Phase 5 rain map via RainViewer free tiles. Parked: tablet layouts, places export/backup, light theme (deferred pending user feedback). Public copy lives in `ROADMAP.md` and the `#roadmap` section of `site/index.html` (auto-deployed on Vercel from `main`).
+Applies to: ROADMAP.md, site/, docs/ai/product-overview.md, PRODUCT.md
+
 ### 2026-12-28: Home screen widgets share one refresh schedule
 Type: decision
 Why: Each widget can follow a different saved place, but users chose one interval for the whole family, defaulting to 30 minutes. A current-location widget follows the last fix obtained in Brolly. Background weather updates must never initiate a new location fix.

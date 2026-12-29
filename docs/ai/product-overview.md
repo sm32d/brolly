@@ -15,7 +15,7 @@ People checking outdoor weather and air quality on a phone, starting with Singap
 - Not an official NEA or government app, and must not imitate government branding.
 - Not an account-based or cloud-synced service; saved places and settings stay on the device only.
 - Not a hawker-centre directory, dengue-cluster tracker, or backend-proxied keyed-API app (OpenAQ, AirNow are out of scope).
-- Not yet built for v1 (planned for future): rain map, push notifications/alerts, and tablet layouts.
+- Not yet built for v1 (planned for future): rain map, push notifications/alerts, and tablet layouts. See `ROADMAP.md` for the confirmed phase order.
 
 ## Core flows
 - On first launch, opt into current location ("Use my location") or search for a city/neighbourhood via Open-Meteo geocoding.

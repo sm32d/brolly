@@ -14,6 +14,7 @@
 
 [**Closed test**](https://play.google.com/apps/testing/uk.sume.brolly) ·
 [Website](https://brolly.sume.uk) ·
+[Roadmap](ROADMAP.md) ·
 [Privacy](https://brolly.sume.uk/privacy/) ·
 [Releases](https://github.com/sm32d/brolly/releases)
 
@@ -107,6 +108,7 @@ More detail: [docs/development.md](docs/development.md) ·
 ## 📚 Docs
 
 - [PRODUCT.md](PRODUCT.md) — who it is for and what it must do
+- [ROADMAP.md](ROADMAP.md) — what is coming next, and what is deliberately not planned
 - [DESIGN.md](DESIGN.md) — the visual system ("Storm Feed")
 - [RESEARCH.md](RESEARCH.md) — what is wrong with myENV, and which open APIs work
 
@@ -114,8 +116,9 @@ More detail: [docs/development.md](docs/development.md) ·
 
 **Beta.** In closed testing; production needs the usual 12 testers × 14 days.
 
-Not built yet: severe-weather alerts, rain map, dengue clusters, unit settings,
-tablet layouts, other country adapters.
+Next up: alerts, air-quality pollutant detail, Simplified Chinese and a rain map
+— see [ROADMAP.md](ROADMAP.md) for the full plan, including what is parked and
+what will never be built.
 
 ---
 
