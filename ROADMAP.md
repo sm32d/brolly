@@ -49,13 +49,14 @@ single model reads as more precise than it is.
 The highest-value gap versus every well-reviewed weather app: warnings that
 reach you without opening the app.
 
-- **Rain alerts** for saved places — "rain starting around 14:20" and end-of-rain
-  notices, built on the 15-minute nowcast data already fetched. Missing data is
-  never reported as dry or wet.
-- **Severe weather alerts** worldwide via Open-Meteo's free alerts API.
+- **Rain alerts** for fixed saved places. Singapore uses NEA area forecasts and
+  optional gauge-based end notices. Elsewhere, Open-Meteo estimates changes up
+  to 30 minutes ahead. Missing data is never reported as dry or wet.
+- **Severe weather alerts** from verified official feeds where available.
+  See [coverage research](docs/severe-weather-feeds.md).
 - Per-place on/off controls, notification channels, and honest lead-time copy.
 - Delivery is on-device WorkManager polling — no Firebase, no Play services, no
-  server. Polling has a realistic floor of roughly 10–15 minutes; the app says so
+  server. Periodic checks have a minimum interval of 15 minutes. The app says so
   instead of pretending to be instant.
 
 ## Phase 3 — Air quality depth

@@ -346,5 +346,40 @@
     <string name="distance_m">%1$d m</string>
     <string name="distance_km">%1$s km</string>
     <string name="settings_sample_wind_value">18 km/h · 11 mph · 5 m/s</string>
+
+    <!-- Rain alerts -->
+    <string name="alerts_title">Rain alerts</string>
+    <string name="back_settings">Back to Settings</string>
+    <string name="alerts_off">Off</string>
+    <string name="alerts_count">On · %1$d</string>
+    <string name="alerts_lead">Get a heads-up before rain</string>
+    <string name="alerts_timing">Brolly checks about every 15 minutes. Android can delay checks, so you may miss a shower.</string>
+    <string name="alerts_saved">Saved places</string>
+    <string name="alerts_empty">Save a place to turn on rain alerts.</string>
+    <string name="alerts_location">Brolly never checks your moving location for alerts. Save this spot, then turn alerts on above. It stays fixed when you travel.</string>
+    <string name="alerts_save">Save %1$s</string>
+    <string name="fixed_place">Saved location</string>
+    <string name="alerts_already_saved">You’ve saved %1$s as a fixed place. Alerts use that spot and won’t follow you when you travel.</string>
+    <string name="alerts_wait">Alerts only check saved places. Wait for a fresh location before saving this spot, or search in Places.</string>
+    <string name="alerts_end_toggle">When rain is ending</string>
+    <string name="alerts_end_hint">Also tell me when rain is forecast to stop.</string>
+    <string name="alerts_android">Android notification settings</string>
+    <string name="alerts_blocked">Rain alerts are blocked. Allow notifications in Android settings.</string>
+    <string name="alerts_ends_blocked">Android has blocked end-of-rain notifications.</string>
+    <string name="alerts_no_location">Add a place from Places to enable alerts. Brolly only checks saved places.</string>
+    <string name="alert_next_half_hour">🌂 %1$s expected in the next 30 minutes.</string>
+    <string name="alert_next_hour">🌂 %1$s expected in the next hour.</string>
+    <string name="alert_next_90">🌂 %1$s expected in the next 90 minutes.</string>
+    <string name="alert_next_two_hours">🌂 %1$s expected in the next 2 hours.</string>
+    <string name="alert_gauge">Rain appears to have stopped at %1$s. Latest gauge reading at %2$s.</string>
+    <string name="alert_sg_rule">NEA · Rain in the 2-hour area forecast</string>
+    <string name="alert_model_rule">Open-Meteo · Up to 30 minutes before rain</string>
+    <string name="alert_sg_ends">After the same gauge records rain and then two dry readings.</string>
+    <string name="rain_start">Rain expected</string>
+    <string name="rain_end">Rain ending</string>
+    <string name="rain_start_at">Rain may start around %1$s.</string>
+    <string name="rain_end_at">Rain may stop around %1$s.</string>
+    <string name="rain_start_now">Rain may be starting now.</string>
+    <string name="rain_end_now">Rain may be easing now.</string>
 </resources>
 

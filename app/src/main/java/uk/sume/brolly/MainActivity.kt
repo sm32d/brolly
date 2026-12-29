@@ -178,6 +178,10 @@ class MainActivity : ComponentActivity() {
 
                 if (showSettings) {
                     uk.sume.brolly.ui.SettingsScreen(
+                        places = saved,
+                        hereReady = here == HereStatus.On,
+                        onSave = vm::add,
+                        onAlerts = vm::setRainAlerts,
                         backdrop = states[shownId]?.weather,
                         placeName = places.firstOrNull { it.id == shownId }?.name,
                         backdropSkyline = places.firstOrNull { it.id == shownId }

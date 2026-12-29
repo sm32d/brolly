@@ -4,6 +4,10 @@ Brolly merges a global forecast baseline (**Open-Meteo**) with optional country 
 
 ## Provider summary
 
+Rain alerts run independently of widget updates. Singapore uses only the NEA two-hour area outlook for new rain risk. A new wet forecast triggers once until a fresh non-wet outlook resets it. Optional end notices require a fresh wet gauge sample and two subsequent dry samples from the same station at least five minutes apart, within one hour of rain. Missing or delayed readings cannot confirm an end.
+
+Elsewhere the worker requests Open-Meteo 15-minute precipitation totals and weather codes. Each timestamp closes an interval. The worker compares the last completed interval with up to 30 minutes of upcoming transitions. A wet interval starts at 0.1 mm, and two consecutive zero totals support an end prediction. Missing and frozen intervals interrupt the comparison.
+
 | Provider | Coverage | Used for | Cache / pacing | Licence / terms |
 |---|---|---|---|---|
 | [Open-Meteo](https://open-meteo.com) forecast API | Global | Temperature, feels-like, humidity, precipitation, wind speed/direction, UV, sky code, day/night, 48 h hourly forecast, 15-min precipitation, 7-day forecast, timezone | Per-place cache via `Repository` (5 min refresh rule) | CC BY 4.0; free API is **non-commercial only** (10,000 calls/day) |

@@ -18,6 +18,8 @@ data class Place(
     val lon: Double,
     /** Station the user chose to drive the hero, per reading kind (kind -> station name). */
     val pinned: Map<String, String> = emptyMap(),
+    val rainAlerts: Boolean = false,
+    val rainEnds: Boolean = false,
 )
 
 @Serializable

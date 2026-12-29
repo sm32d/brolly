@@ -15,7 +15,7 @@ People checking outdoor weather and air quality on a phone, starting with Singap
 - Not an official NEA or government app, and must not imitate government branding.
 - Not an account-based or cloud-synced service; saved places and settings stay on the device only.
 - Not a hawker-centre directory, dengue-cluster tracker, or backend-proxied keyed-API app (OpenAQ, AirNow are out of scope).
-- Not yet built for v1 (planned for future): rain map, push notifications/alerts, and tablet layouts. See `ROADMAP.md` for the confirmed phase order.
+- Planned for future releases: official severe-weather warnings, a rain map and tablet layouts. See `ROADMAP.md` for the confirmed phase order.
 
 ## Core flows
 - On first launch, opt into current location ("Use my location") or search for a city/neighbourhood via Open-Meteo geocoding.
@@ -25,3 +25,4 @@ People checking outdoor weather and air quality on a phone, starting with Singap
 - Open Places to search and add cities, drag to reorder, swipe left to remove (with 5-second Undo), pull to refresh all places, or open Settings.
 - Open Settings to switch units (`°C`/`°F`, `mm/h`/`in/h`, `km/h`/`mph`/`m/s`), choose motion mode (`Follow system` / `Calm`), review freshness bars, and view open-data attributions and licence.
 - Share the current place's weather headline via the Android share sheet.
+- In Settings → Rain alerts, save a fixed copy of the current spot and opt into rain notifications per place. End notices are optional. The moving location is excluded.

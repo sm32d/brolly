@@ -48,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import uk.sume.brolly.data.Place
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,10 @@ internal fun PlaceWeather.freshSample(kind: String, now: Long) =
 
 @Composable
 fun SettingsScreen(
+    places: List<Place>,
+    hereReady: Boolean,
+    onSave: (Place) -> Unit,
+    onAlerts: (String, Boolean, Boolean) -> Unit,
     backdrop: PlaceWeather?,
     placeName: String?,
     backdropSkyline: Skyline = Skylines.Generic,
@@ -92,8 +98,9 @@ fun SettingsScreen(
 ) {
     val calm = uk.sume.brolly.ui.scene.rememberReducedMotion()
     val enter = remember { MutableTransitionState(false).apply { targetState = true } }
-    val closeLabel = stringResource(R.string.action_close)
-    fun leave() { enter.targetState = false }
+    var alerts by rememberSaveable { mutableStateOf(false) }
+    val closeLabel = stringResource(if (alerts) R.string.back_settings else R.string.action_close)
+    fun leave() { if (alerts) alerts = false else enter.targetState = false }
     androidx.compose.runtime.LaunchedEffect(enter.isIdle, enter.targetState) {
         if (enter.isIdle && !enter.targetState) onDismiss()
     }
@@ -120,17 +127,33 @@ fun SettingsScreen(
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.78f), Color(0xFF05060F).copy(alpha = 0.92f)))))
             Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = if (alerts) 8.dp else 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (alerts) Box(
+                        Modifier.size(48.dp).clip(CircleShape).clickable { leave() }.semantics { contentDescription = closeLabel },
+                        contentAlignment = Alignment.Center,
+                    ) { GlyphIcon(Glyph.ChevronRight, OnScene, Modifier.graphicsLayer { rotationZ = 180f }, 24.dp) }
                     Text(
-                        stringResource(R.string.settings_title), Modifier.weight(1f).semantics { heading() },
+                        stringResource(if (alerts) R.string.alerts_title else R.string.settings_title), Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.headlineMedium, color = OnScene,
                     )
-                    Box(
+                    if (!alerts) Box(
                         Modifier.size(48.dp).clip(CircleShape).clickable { leave() }.semantics { contentDescription = closeLabel },
                         contentAlignment = Alignment.Center,
                     ) { GlyphIcon(Glyph.Close, OnScene, size = 24.dp) }
                 }
-                LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                if (alerts) RainSettings(places, hereReady, onSave, onAlerts)
+                else LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+                    item {
+                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { alerts = true }
+                            .heightIn(min = 60.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.alerts_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
+                            val count = places.count { it.rainAlerts }
+                            Text(stringResource(if (count == 0) R.string.alerts_off else R.string.alerts_count, count),
+                                style = MaterialTheme.typography.labelLarge, color = Soft)
+                            GlyphIcon(Glyph.ChevronRight, Soft, Modifier.padding(start = 10.dp), 18.dp)
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+                    }
                     item { Section(stringResource(R.string.settings_units)) }
                     item {
                         // Always one sample line, in both units, selected one first: it is the same height for every choice, so

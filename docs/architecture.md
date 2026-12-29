@@ -2,6 +2,12 @@
 
 Brolly is a single-module native Android app (`:app`, package `uk.sume.brolly`) built with Kotlin, Jetpack Compose, and Material 3 (with selective Expressive components). There is no backend server, no user account system, no Google Play services dependency, and no third-party DI or networking framework.
 
+## Rain notifications
+
+Settings → Rain alerts stores opt-in switches on each saved Place. The quick-save action copies a fixed spot into a new place with a separate ID. Current location never participates in alert work. RainWorker runs one network-constrained periodic job independent of widgets, rechecks subscriptions before delivery and stops when the last place opts out. Android can delay checks beyond 15 minutes. Notification taps reuse the place and forecast navigation used by widgets.
+
+Singapore uses NEA area outlook transitions and optional same-gauge dry confirmations. Other places use 15-minute Open-Meteo forecasts. The worker keeps its own notification history and does not write into the weather cache. See [official warning feed research](severe-weather-feeds.md) for the separate warning feature.
+
 ## Home screen widgets
 
 The launcher hosts seven RemoteViews providers. WidgetSetup stores one place ID per Android widget ID in private preferences. Current location resolves through the last foreground fix. Removing a place or turning off location replaces the old display with a setup action.

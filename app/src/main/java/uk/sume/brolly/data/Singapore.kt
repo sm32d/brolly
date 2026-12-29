@@ -13,6 +13,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -155,35 +156,67 @@ object Singapore {
 
     private class Station(val id: String, val name: String, val lat: Double, val lon: Double)
 
+    private suspend fun station(p: Place, path: String, kind: String, unit: String, cadence: Int, scale: Double = 1.0): List<Reading> {
+        val root = runCatching { json.parseToJsonElement(getShared(path)).jsonObject["data"]!!.jsonObject }.getOrNull() ?: return emptyList()
+        val stations = root["stations"]!!.jsonArray.map {
+            val o = it.jsonObject
+            val loc = o["location"]!!.jsonObject
+            Station(
+                o["id"]!!.jsonPrimitive.content,
+                o["name"]!!.jsonPrimitive.content,
+                loc["latitude"]!!.jsonPrimitive.content.toDouble(),
+                loc["longitude"]!!.jsonPrimitive.content.toDouble(),
+            )
+        }.associateBy { it.id }
+        val latest = root["readings"]!!.jsonArray.firstOrNull()?.jsonObject ?: return emptyList()
+        val at = OffsetDateTime.parse(latest["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
+        return latest["data"]!!.jsonArray.mapNotNull {
+            val o = it.jsonObject
+            val st = stations[o["stationId"]!!.jsonPrimitive.content] ?: return@mapNotNull null
+            val v = o["value"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence, distanceKm = dist(p.lat, p.lon, st.lat, st.lon))
+        }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
+            .map { it.second }.filterIndexed { index, r -> index < 3 || r.station == p.pinned[kind] }
+    }
+
+    internal data class AreaForecast(val text: String, val end: Long, val updated: Long)
+
+    internal suspend fun areaForecast(p: Place): AreaForecast? {
+        return runCatching {
+            val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
+            val areas = root["area_metadata"]!!.jsonArray.map {
+                val o = it.jsonObject
+                val l = o["label_location"]!!.jsonObject
+                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
+            }
+            val near = areas.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
+            val item = root["items"]!!.jsonArray.last().jsonObject
+            val stamp = item["update_timestamp"] ?: item["updateTimestamp"] ?: item["timestamp"]!!
+            val updatedMs = OffsetDateTime.parse(stamp.jsonPrimitive.content).toInstant().toEpochMilli()
+            val text = item["forecasts"]!!.jsonArray
+                .map { it.jsonObject }
+                .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
+                ?.get("forecast")?.jsonPrimitive?.contentOrNull
+            val end = (item["valid_period"] ?: item["validPeriod"])?.jsonObject?.get("end")?.jsonPrimitive?.content
+            val validUntil = if (end != null) OffsetDateTime.parse(end).toInstant().toEpochMilli()
+                else OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).plusHours(2).toInstant().toEpochMilli()
+            val now = System.currentTimeMillis()
+            if (!text.isNullOrBlank() && validUntil > now && now - updatedMs in 0..30 * 60_000L)
+                AreaForecast(text, validUntil, updatedMs) else null
+        }.getOrNull()
+    }
+
+    internal suspend fun alertGauge(p: Place): Reading? {
+        val gauges = station(p, "rainfall", "rain", "mm/h", 5, scale = 12.0)
+        return gauges.firstOrNull { it.station == p.pinned["rain"] } ?: gauges.firstOrNull()
+    }
+
     suspend fun fetch(p: Place): Result {
         val readings = ArrayList<Reading>()
         var temp: Reading? = null
         var rain: Reading? = null
         var humidity: Reading? = null
         var wind: Reading? = null
-
-        suspend fun station(path: String, kind: String, unit: String, cadence: Int, scale: Double = 1.0): List<Reading> {
-            val root = runCatching { json.parseToJsonElement(getShared(path)).jsonObject["data"]!!.jsonObject }.getOrNull() ?: return emptyList()
-            val stations = root["stations"]!!.jsonArray.map {
-                val o = it.jsonObject
-                val loc = o["location"]!!.jsonObject
-                Station(
-                    o["id"]!!.jsonPrimitive.content,
-                    o["name"]!!.jsonPrimitive.content,
-                    loc["latitude"]!!.jsonPrimitive.content.toDouble(),
-                    loc["longitude"]!!.jsonPrimitive.content.toDouble(),
-                )
-            }.associateBy { it.id }
-            val latest = root["readings"]!!.jsonArray.firstOrNull()?.jsonObject ?: return emptyList()
-            val at = OffsetDateTime.parse(latest["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
-            return latest["data"]!!.jsonArray.mapNotNull {
-                val o = it.jsonObject
-                val st = stations[o["stationId"]!!.jsonPrimitive.content] ?: return@mapNotNull null
-                val v = o["value"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
-                st to Reading(kind, v * scale, unit, st.name, SOURCE, at, cadence, distanceKm = dist(p.lat, p.lon, st.lat, st.lon))
-            }.sortedBy { dist(p.lat, p.lon, it.first.lat, it.first.lon) }
-                .map { it.second }.filterIndexed { index, r -> index < 3 || r.station == p.pinned[kind] }
-        }
 
         // Fetch independent feeds concurrently, with spaced starts and one download per path.
         coroutineScope {
@@ -192,11 +225,11 @@ object Singapore {
                 async { runCatching { getShared(path) } }
             }.awaitAll()
         }
-        station("air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
+        station(p, "air-temperature", "temp", "°C", 5).also { temp = it.firstOrNull(); readings += it }
         // The feed is "5 Minute Total Rainfall" in mm. x12 turns it into the hourly rate every other source uses (mm/h).
-        station("rainfall", "rain", "mm/h", 5, scale = 12.0).also { rain = it.firstOrNull(); readings += it }
-        station("relative-humidity", "humidity", "%", 5).also { humidity = it.firstOrNull(); readings += it }
-        station("wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
+        station(p, "rainfall", "rain", "mm/h", 5, scale = 12.0).also { rain = it.firstOrNull(); readings += it }
+        station(p, "relative-humidity", "humidity", "%", 5).also { humidity = it.firstOrNull(); readings += it }
+        station(p, "wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
 
         var air: AirQuality? = null
         runCatching {
@@ -214,33 +247,11 @@ object Singapore {
             readings += Reading("air", psi.toDouble(), "PSI", "${near.name.replaceFirstChar { it.uppercase() }} region", SOURCE, at, 60, distanceKm = dist(p.lat, p.lon, near.lat, near.lon))
         }
 
-        var sky: Sky? = null
-        var outlook: String? = null
-        var validUntil = 0L
-        var updatedMs = 0L
-        runCatching {
-            val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
-            val areas = root["area_metadata"]!!.jsonArray.map {
-                val o = it.jsonObject
-                val l = o["label_location"]!!.jsonObject
-                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
-            }
-            val near = areas.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
-            val item = root["items"]!!.jsonArray.last().jsonObject
-            val stamp = item["update_timestamp"] ?: item["updateTimestamp"] ?: item["timestamp"]!!
-            updatedMs = OffsetDateTime.parse(stamp.jsonPrimitive.content).toInstant().toEpochMilli()
-            val text = item["forecasts"]!!.jsonArray
-                .map { it.jsonObject }
-                .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
-                ?.get("forecast")?.jsonPrimitive?.content
-            val end = (item["valid_period"] ?: item["validPeriod"])?.jsonObject?.get("end")?.jsonPrimitive?.content
-            validUntil = if (end != null) OffsetDateTime.parse(end).toInstant().toEpochMilli()
-                else OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).plusHours(2).toInstant().toEpochMilli()
-            if (!text.isNullOrBlank() && validUntil > System.currentTimeMillis() && System.currentTimeMillis() - updatedMs <= 30 * 60_000L) {
-                outlook = text
-                sky = skyFromForecast(text)
-            }
-        }
+        val area = areaForecast(p)
+        val outlook = area?.text
+        val sky = outlook?.let(::skyFromForecast)
+        val validUntil = area?.end ?: 0L
+        val updatedMs = area?.updated ?: 0L
 
         // NEA's 24-hour forecast: a period each for morning, afternoon and night, per part of the island.
         var periods: List<OutlookPeriod> = emptyList()

@@ -122,6 +122,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (repo.hereEnabled && !Locator.hasPermission(getApplication())) disableHere()
             val here = if (repo.hereEnabled) repo.loadHere() else null
             val list = listOfNotNull(here) + repo.loadPlaces()
+            RainAlerts.sync(getApplication(), list)
             // Cache first: the app is usable before any request returns.
             list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
             _places.value = list
@@ -274,6 +275,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearSearch() = search.edit("")
 
+    fun setRainAlerts(id: String, enabled: Boolean, ends: Boolean) {
+        if (id == Locator.HERE_ID) return
+        val next = _places.value.map {
+            if (it.id == id) it.copy(rainAlerts = enabled, rainEnds = enabled && ends) else it
+        }
+        _places.value = next
+        if (!enabled) RainAlerts.clear(getApplication(), id)
+        viewModelScope.launch {
+            repo.savePlaces(next)
+            RainAlerts.sync(getApplication(), next)
+        }
+    }
+
     fun add(place: Place) {
         if (_places.value.any { it.id == place.id }) return
         val next = _places.value + place
@@ -287,7 +301,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val next = _places.value.filterNot { it.id == id }
         if (next.isEmpty()) return
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
+        RainAlerts.clear(getApplication(), id)
+        viewModelScope.launch { repo.savePlaces(next); RainAlerts.sync(getApplication(), next); redrawWidgets() }
     }
 
     /** Undo for remove: put the place back where it was. */
@@ -295,7 +310,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         if (_places.value.any { it.id == place.id }) return
         val next = _places.value.toMutableList().apply { add(index.coerceIn(0, size), place) }
         _places.value = next
-        viewModelScope.launch { repo.savePlaces(next); redrawWidgets() }
+        viewModelScope.launch { repo.savePlaces(next); RainAlerts.sync(getApplication(), next); redrawWidgets() }
     }
 
     /** Make one station drive the hero for a reading kind, remembered for this place. */

@@ -20,6 +20,11 @@ Applies to: ...
 
 ## Product and business context
 
+### 2026-12-29: Rain alert scope
+Type: decision
+Why: The owner chose NEA-only alerts for Singapore. Notify when the area outlook turns wet, then optionally after a station confirms rain has stopped. Never derive a start or stop time from the two-hour outlook expiry. Elsewhere use Open-Meteo for up to 30 minutes of lead time. Only fixed saved places are eligible. Offer quick-save for Current location without tracking it in the background. Official warnings are separate and worldwide coverage remains unverified.
+Applies to: RainWorker, RainSettings, ROADMAP.md and docs/severe-weather-feeds.md
+
 ### 2026-12-26: Play package identity
 Type: constraint
 Why: The existing Play Console listing is registered as `uk.sume.brolly`. Android treats the former development ID as a separate install with separate local data.
