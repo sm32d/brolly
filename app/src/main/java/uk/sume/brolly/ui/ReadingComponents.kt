@@ -33,11 +33,12 @@ internal fun InfoButton(label: String, click: () -> Unit) {
 
 @Composable
 private fun InfoMark() {
-        Canvas(Modifier.size(19.dp)) {
-            drawCircle(Soft, size.width * .45f, style = Stroke(1.5.dp.toPx()))
-            drawCircle(Soft, 1.dp.toPx(), Offset(center.x, size.height * .31f))
-            drawLine(Soft, center, Offset(center.x, size.height * .7f), 1.7.dp.toPx(), StrokeCap.Round)
-        }
+    Canvas(Modifier.size(18.dp)) {
+        val stroke = size.minDimension * 0.085f
+        drawCircle(Soft, size.width * .44f, style = Stroke(stroke))
+        drawCircle(Soft, stroke * 0.58f, Offset(center.x, size.height * .30f))
+        drawLine(Soft, Offset(center.x, size.height * .46f), Offset(center.x, size.height * .70f), stroke, StrokeCap.Round)
+    }
 }
 
 @Composable
@@ -67,7 +68,7 @@ internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: (
             RangeKey(Soft.copy(alpha = .55f))
         }
         Explanation(stringResource(R.string.one_day), stringResource(R.string.one_day_note)) {
-            RangeKey(RainBlue)
+            RangeKey(Coral)
         }
     }
 }
@@ -89,7 +90,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawTemperatureTra
     val start = x(day.lowC)
     drawLine(Soft.copy(alpha = .24f), Offset(radius, center.y), Offset(size.width - radius, center.y),
         size.height, StrokeCap.Round)
-    drawLine(RainBlue, Offset(start, center.y), Offset(start + (x(day.highC) - start) * progress, center.y),
+    drawLine(Coral, Offset(start, center.y), Offset(start + (x(day.highC) - start) * progress, center.y),
         size.height, StrokeCap.Round)
 }
 
@@ -103,7 +104,7 @@ private fun RangeKey(color: Color) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InfoSheet(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismissRequest = close, containerColor = Color(0xFF16192B),
+    ModalBottomSheet(onDismissRequest = close, containerColor = Sheet,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { BottomSheetDefaults.DragHandle(color = Soft.copy(alpha = .45f)) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -157,8 +158,7 @@ internal fun ReadingsInfo(readings: List<Reading>, showSources: Boolean, onChang
 internal fun StatusIcon(status: Freshness, diameter: Dp = 22.dp) {
     val color = when (status) {
         Freshness.Live -> OnScene
-        Freshness.Model -> RainBlue
-        Freshness.Delayed -> Color(0xFFFFBD65)
+        Freshness.Model, Freshness.Delayed -> Soft
         Freshness.Stale -> Faint
     }
     Canvas(Modifier.size(diameter)) {
@@ -180,17 +180,10 @@ internal fun StatusIcon(status: Freshness, diameter: Dp = 22.dp) {
 
 @Composable
 private fun MetricIcon(kind: String) {
-    val tint = when (kind) {
-        "temp" -> Coral
-        "wind" -> Color(0xFFC6B7FC)
-        "air" -> Color(0xFF8ADAB8)
-        "uv" -> Color(0xFFFFD586)
-        "humidity" -> Color(0xFF97DBEF)
-        else -> RainBlue
-    }
-    Canvas(Modifier.size(24.dp)) {
+    val tint = Soft
+    Canvas(Modifier.size(20.dp)) {
         val u = size.width / 24
-        val pen = Stroke(1.7f*u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val pen = Stroke(1.8f*u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         fun line(x: Int, y: Int, a: Int, b: Int) =
             drawLine(tint, Offset(x*u,y*u), Offset(a*u,b*u), pen.width, StrokeCap.Round)
         fun path(block: Path.() -> Unit) = drawPath(Path().apply(block), tint, style = pen)
@@ -236,16 +229,16 @@ private fun MetricIcon(kind: String) {
     }
 }
 
-private val uvTones = listOf(0xFF80DBA1, 0xFFFFD783, 0xFFFFA371, 0xFFFF8089, 0xFFC6A0FA).map { Color(it) }
+private val uvTones = listOf(0xFF79BE96, 0xFFD9BE7D, 0xFFD6966C, 0xFFCE7C82, 0xFFA792C9).map { Color(it) }
 
-// Preserve PSI's existing five tones and use the six US AQI hues, lightened for the dark scene.
+// Preserve PSI's existing five tones and use the six US AQI hues, toned to sit calmly on the dark surface.
 internal fun airBandTone(scale: String, band: AirBand): Color = when (band) {
     AirBand.Good -> uvTones[0]
     AirBand.Moderate -> uvTones[1]
     AirBand.UnhealthyForSensitiveGroups -> uvTones[2]
     AirBand.Unhealthy -> uvTones[if (scale == "PSI") 2 else 3]
     AirBand.VeryUnhealthy -> uvTones[if (scale == "PSI") 3 else 4]
-    AirBand.Hazardous -> if (scale == "PSI") uvTones[4] else Color(0xFFDA90AE)
+    AirBand.Hazardous -> if (scale == "PSI") uvTones[4] else Color(0xFFBC859C)
 }
 
 @Composable
@@ -286,7 +279,7 @@ private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolea
                     style = MaterialTheme.typography.titleMedium)
             }
             ReadingSource(r, now, true)
-            BandTrack(tones, band, fraction, stale)
+            BandTrack(tones, band, fraction, stale, cutout = Sheet, showAllTones = true)
             Text(if (uv) stringResource(R.string.uv_higher) else
                 stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
         }
@@ -311,20 +304,29 @@ private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolea
 }
 
 @Composable
-private fun BandTrack(tones: List<Color>, band: Int, fraction: Float, stale: Boolean, modifier: Modifier = Modifier) {
+private fun BandTrack(
+    tones: List<Color>, band: Int, fraction: Float, stale: Boolean,
+    modifier: Modifier = Modifier, cutout: Color = Color(0xFF090D1A), showAllTones: Boolean = false,
+) {
     Canvas(modifier.fillMaxWidth().height(12.dp)) {
-        val gap = 5.dp.toPx()
+        val gap = 4.dp.toPx()
         val width = (size.width - gap * (tones.size - 1)) / tones.size
         val radius = 2.dp.toPx()
         tones.forEachIndexed { i, tone ->
             val left = (width + gap) * i
-            val color = if (stale) Soft else tone
-            drawLine(color.copy(alpha = if (i == band) 1f else .35f),
-                Offset(left+radius,center.y), Offset(left+width-radius,center.y),radius*2,StrokeCap.Round)
-            if (i == band) {
-                val point = Offset(left + radius + (width-2*radius)*fraction, center.y)
-                drawCircle(Color(0xFF16192B),6.dp.toPx(),point)
-                drawCircle(color,4.dp.toPx(),point)
+            val active = i == band
+            val segmentColor = when {
+                stale -> Soft.copy(alpha = if (active) .9f else .18f)
+                active -> tone
+                showAllTones -> tone.copy(alpha = .32f)
+                else -> Soft.copy(alpha = .18f)
+            }
+            drawLine(segmentColor,
+                Offset(left + radius, center.y), Offset(left + width - radius, center.y), radius * 2, StrokeCap.Round)
+            if (active) {
+                val point = Offset(left + radius + (width - 2 * radius) * fraction, center.y)
+                drawCircle(cutout, 6.dp.toPx(), point)
+                drawCircle(if (stale) Soft else tone, 4.dp.toPx(), point)
             }
         }
     }
@@ -338,13 +340,13 @@ private fun ReadingSource(
     val name = if (r.modelled) r.source else r.station.removeSuffix(" Meteorological Station")
     val statusLabel = stringResource(status.labelRes())
     val age = r.ageLabel(LocalContext.current, now)
-    val color = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
+    val color = if (status == Freshness.Stale) Faint else Soft
     Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.padding(top = 1.dp).semantics { stateDescription = statusLabel }) { StatusIcon(status, 14.dp) }
         val caption = when (status) {
-            Freshness.Live, Freshness.Delayed -> age
+            Freshness.Live -> age
             Freshness.Model -> if (compactEstimate) age else "$statusLabel · $age"
-            Freshness.Stale -> "$statusLabel · $age"
+            Freshness.Delayed, Freshness.Stale -> "$statusLabel · $age"
         }
         Text(caption, style = MaterialTheme.typography.labelMedium, color = color)
     }
@@ -364,15 +366,15 @@ private fun ReadingNumber(value: String, stale: Boolean) {
                 append(text.drop(cut))
             }
         }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 32.sp,
-            lineHeight = 39.sp, fontWeight = FontWeight.SemiBold), color = if (stale) Faint else OnScene)
+            lineHeight = 38.sp, fontWeight = FontWeight.Medium), color = if (stale) Faint else OnScene)
     }
 }
 
 @Composable
 private fun MetricHeader(kind: String, title: String, bearing: Int?, trailing: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (bearing != null) WindCompass(bearing) else MetricIcon(kind)
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(8.dp))
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
         trailing()
     }

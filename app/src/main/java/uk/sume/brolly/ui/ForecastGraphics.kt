@@ -20,10 +20,10 @@ import uk.sume.brolly.data.PlaceWeather
 import uk.sume.brolly.data.SunTimes
 import java.time.LocalDate
 
-private val Gold = Color(0xFFFFCF72)
+private val DaylightAccent = Coral
 
 @Composable
-internal fun Daylight(weather: PlaceWeather, sun: SunTimes, now: Long) {
+internal fun Daylight(weather: PlaceWeather, sun: SunTimes, now: Long, showSource: Boolean = false) {
     val rise = sun.riseMs
     val set = sun.setMs
     val regular = rise != null && set != null && rise < set
@@ -42,7 +42,7 @@ internal fun Daylight(weather: PlaceWeather, sun: SunTimes, now: Long) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.daylight_title), Modifier.weight(1f).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge, color = OnScene)
-            Text(stringResource(R.string.about_openmeteo_name), style = MaterialTheme.typography.labelMedium, color = Soft)
+            if (showSource) Text(stringResource(R.string.about_openmeteo_name), style = MaterialTheme.typography.labelMedium, color = Soft)
         }
         if (regular) {
             val fraction = ((now - rise).toFloat() / (set - rise)).coerceIn(0f, 1f)
@@ -55,7 +55,7 @@ internal fun Daylight(weather: PlaceWeather, sun: SunTimes, now: Long) {
                     Text(stringResource(if (daytime) R.string.daylight_left else R.string.until_sunrise, duration),
                         Modifier.align(Alignment.BottomCenter).padding(horizontal = 36.dp)
                             .padding(top = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 90.dp else 45.dp, bottom = 3.dp),
-                        style = MaterialTheme.typography.labelMedium, color = if (daytime) Gold else Soft,
+                        style = MaterialTheme.typography.labelMedium, color = Soft,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
@@ -87,11 +87,11 @@ private fun SunPath(progress: Float, daytime: Boolean) {
         val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
         drawPath(path, OnScene.copy(alpha = .23f), style = stroke)
         val x = edge + progress * w
-        if (daytime) clipRect(left = x) { drawPath(path, Gold, style = stroke) }
+        if (daytime) clipRect(left = x) { drawPath(path, DaylightAccent, style = stroke) }
         for (i in 0..1) {
             val p = Offset(edge + i * w, baseline)
-            val tint = if (daytime) Gold else Soft
-            if (daytime && kotlin.math.abs(p.x - x) < edge * 1.8f) continue
+            val tint = Soft
+            if (daytime && kotlin.math.abs(p.x - x) < edge * 2.6f) continue
             drawCircle(Color.Transparent, edge * .92f, p, blendMode = BlendMode.Clear)
             val r = 6.dp.toPx()
             drawArc(tint, 180f, 180f, true, p - Offset(r, r), androidx.compose.ui.geometry.Size(2*r, 2*r))
@@ -105,9 +105,9 @@ private fun SunPath(progress: Float, daytime: Boolean) {
         val point = Offset(edge + t*w, baseline - 4*h*t*(1-t))
         drawCircle(Color.Transparent, edge + 2.dp.toPx(), point, blendMode = BlendMode.Clear)
         if (daytime) {
-            drawCircle(Gold, 7.dp.toPx(), point)
+            drawCircle(DaylightAccent, 7.dp.toPx(), point)
             repeat(8) { rotate(it * 45f, point) {
-                drawLine(Gold, point - Offset(0f, 10.dp.toPx()), point - Offset(0f, 13.dp.toPx()),
+                drawLine(DaylightAccent, point - Offset(0f, 10.dp.toPx()), point - Offset(0f, 13.dp.toPx()),
                     2.dp.toPx(), StrokeCap.Round)
             } }
         } else {
@@ -119,8 +119,8 @@ private fun SunPath(progress: Float, daytime: Boolean) {
 
 @Composable
 internal fun WindCompass(from: Int) {
-    Canvas(Modifier.size(24.dp)) {
-        val tint = Color(0xFFC6B7FC)
+    Canvas(Modifier.size(20.dp)) {
+        val tint = Soft
         val u = size.width / 24f
         drawCircle(tint, 10.8f * u, style = Stroke(1.5f * u))
         repeat(4) { i ->

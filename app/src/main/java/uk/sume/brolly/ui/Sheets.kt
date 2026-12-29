@@ -155,10 +155,10 @@ internal fun LazyListScope.details(
         val now = rememberNow()
         val sun = weather.todaySunTimes(now)
         if (upcoming.isEmpty() && sun == null) return@item
-        Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
             if (upcoming.isNotEmpty()) {
                 var explain by remember(place.id) { mutableStateOf(false) }
-                SectionTitle(stringResource(R.string.daily_forecast), if (weather.neaDays) "NEA" else "Open-Meteo") {
+                SectionTitle(stringResource(R.string.daily_forecast), if (showSources) { if (weather.neaDays) "NEA" else "Open-Meteo" } else null) {
                     InfoButton(stringResource(R.string.explain_range)) { explain = true }
                 }
                 val rangeMin = upcoming.minOf { it.lowC }
@@ -174,11 +174,11 @@ internal fun LazyListScope.details(
                 }
                 upcoming.forEach { d -> DayRow(d, rangeMin, rangeMax) }
             }
-            if (sun != null) Daylight(weather, sun, now)
+            if (sun != null) Daylight(weather, sun, now, showSource = showSources)
         }
     }
     item(key = "d-readings") {
-        Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {
             SectionTitle(stringResource(R.string.action_stations)) {
                 ReadingsInfo(weather.readings, showSources, onSourcesChange)
             }
@@ -196,7 +196,7 @@ internal fun LazyListScope.details(
                 Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
                     kinds.forEachIndexed { i, kind ->
                         if (i > 0) androidx.compose.material3.VerticalDivider(
-                            Modifier.padding(horizontal = 14.dp, vertical = 14.dp), color = Hair)
+                            Modifier.padding(horizontal = 12.dp, vertical = 16.dp), color = Hair)
                         androidx.compose.runtime.key(kind) {
                             Box(Modifier.weight(1f).background(if (highlight == kind) Coral.copy(alpha = .16f) else Color.Transparent)) {
                                 ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin,
@@ -248,7 +248,7 @@ private fun DayRow(d: DayPoint, rangeMin: Double, rangeMax: Double) {
                 Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
                 Text(
                     if (chance != null) "$word · ${stringResource(R.string.day_rain_chance, chance)}" else word,
-                    style = MaterialTheme.typography.labelMedium, color = if (d.sky == Sky.Rain || d.sky == Sky.Thunder || d.sky == Sky.Drizzle) RainBlue else Soft,
+                    style = MaterialTheme.typography.labelMedium, color = Soft,
                 )
             }
             // Fixed tabular slots either side of a range bar scaled to the week, so
@@ -359,7 +359,7 @@ private fun ReadingGroup(
                     if (selected) open = false else select(r.station)
                 }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected, onClick = null,
-                        colors = RadioButtonDefaults.colors(selectedColor = RainBlue, unselectedColor = Soft))
+                        colors = RadioButtonDefaults.colors(selectedColor = Coral, unselectedColor = Soft))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(r.station, style = MaterialTheme.typography.titleMedium, color = OnScene)
@@ -376,7 +376,7 @@ private fun ReadingGroup(
             }
             if (pinned != null) Text(stringResource(R.string.use_nearest),
                 Modifier.fillMaxWidth().clickable { select("") }.padding(vertical = 14.dp),
-                style = MaterialTheme.typography.labelLarge, color = RainBlue)
+                style = MaterialTheme.typography.labelLarge, color = Coral)
         }
     }
 }
@@ -492,7 +492,7 @@ fun PlacesScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onSearch,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).focusRequester(focus),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).focusRequester(focus),
                     placeholder = { Text(stringResource(R.string.add_hint), color = Soft) },
                     leadingIcon = { GlyphIcon(Glyph.Search, Soft) },
                     trailingIcon = {
@@ -593,9 +593,9 @@ fun PlacesScreen(
             }
             // Same loader and corner as on a place page: fades in with the pull, stays while refreshing.
             if (embedded && (refreshing || pullState.distanceFraction > 0f)) Box(
-                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 16.dp)
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 12.dp, end = 16.dp)
                     .graphicsLayer { alpha = if (refreshing) 1f else pullState.distanceFraction.coerceIn(0f, 1f) },
-            ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
+            ) { LoadingIndicator(Modifier.size(32.dp), color = Color.White) }
             // Done sits at the bottom, in thumb reach; the X at the top stays for habit.
             if (!embedded) Box(
                 Modifier.align(Alignment.BottomCenter).imePadding().navigationBarsPadding().padding(bottom = 16.dp)
@@ -700,13 +700,13 @@ private fun SavedRow(
         ) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = RowHeight).onSizeChanged { rowPx = it.height.toFloat() }
-                    .background(if (dragging) Color(0xFF1C2344) else Color.Transparent)
+                    .background(if (dragging) Color(0xFF1A2142) else Color.Transparent)
                     .clickable(onClickLabel = openLabel, onClick = onOpen)
                     .padding(start = 8.dp, end = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isHere) Box(Modifier.size(width = 48.dp, height = RowHeight), contentAlignment = Alignment.Center) {
-                    GlyphIcon(Glyph.Pin, Coral, size = 24.dp)
+                    GlyphIcon(Glyph.Pin, OnSceneSoft, size = 20.dp)
                 } else if (count - firstMovable > 1) Box(
                     Modifier.size(width = 48.dp, height = RowHeight)
                         .semantics { contentDescription = gripLabel }

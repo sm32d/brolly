@@ -79,30 +79,112 @@ internal fun OutlookPeriod.daylight(now: Long): Boolean = when {
     }
 }
 
+private class RegionalCard(
+    val key: String,
+    val title: String,
+    val subtitle: String? = null,
+    val sky: Sky?,
+    val day: Boolean,
+    val condition: String,
+    val wet: Boolean,
+    val active: Boolean,
+)
+
 @Composable
-private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 104.dp).height(IntrinsicSize.Max)) {
+private fun RegionalStrip(w: PlaceWeather, periods: List<OutlookPeriod>, now: Long) {
+    val ctx = LocalContext.current
+    val hasNowcast = w.hasFreshNowcast(now) && !w.nowcastText.isNullOrBlank()
+    val cards = buildList {
+        if (hasNowcast) {
+            val raw = requireNotNull(w.nowcastText)
+            val condition = raw.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() }
+            add(RegionalCard(
+                key = "nowcast",
+                title = stringResource(R.string.sheet_now),
+                subtitle = stringResource(R.string.until_time, clock(ctx, "Asia/Singapore", w.nowcastEnd)),
+                sky = Singapore.skyFromForecast(raw),
+                day = w.isDay,
+                condition = condition,
+                wet = Singapore.isWet(raw),
+                active = true,
+            ))
+        }
         periods.forEach { period ->
             val label = period.label(now)
-            val day = period.daylight(now)
-            val active = now in period.startMs until period.endMs
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
-                    .background(if (active) OnScene.copy(alpha = .08f) else Color.Transparent)
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                val name = stringResource(if (period.startsTomorrow(now)) label else shortPeriod(label))
-                Text(name, style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
-                    color = if (active) OnScene else Soft, textAlign = TextAlign.Center)
-                Box(Modifier.padding(vertical = 8.dp).size(32.dp)) {
-                    Singapore.skyFromForecast(period.text)?.let { SkyGlyph(it, day, size = 32.dp) }
+            val name = stringResource(if (period.startsTomorrow(now)) label else shortPeriod(label))
+            val condition = period.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() }
+            add(RegionalCard(
+                key = "${period.startMs}-${period.endMs}",
+                title = name,
+                sky = Singapore.skyFromForecast(period.text),
+                day = period.daylight(now),
+                condition = condition,
+                wet = period.wet,
+                active = !hasNowcast && now in period.startMs until period.endMs,
+            ))
+        }
+    }
+    if (cards.isEmpty()) return
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val state = rememberLazyListState()
+        val width = if (cards.size <= 3 && fontScale <= 1.15f) {
+            maxWidth / cards.size
+        } else {
+            val fullColumns = ((maxWidth / (96.dp * fontScale)) - .45f).toInt().coerceIn(2, 3)
+            maxWidth / (fullColumns + .45f)
+        }
+        val labelMinHeight = 34.dp * fontScale
+        LazyRow(
+            state = state,
+            modifier = Modifier.fillMaxWidth()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val rtl = layoutDirection == LayoutDirection.Rtl
+                    val fade = 20.dp.toPx()
+                    if (if (rtl) state.canScrollForward else state.canScrollBackward) {
+                        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), endX = fade),
+                            blendMode = BlendMode.DstIn)
+                    }
+                    if (if (rtl) state.canScrollBackward else state.canScrollForward) {
+                        drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade),
+                            blendMode = BlendMode.DstIn)
+                    }
+                },
+        ) {
+            itemsIndexed(cards, key = { _, card -> card.key }) { _, card ->
+                Column(
+                    Modifier.width(width).clip(RoundedCornerShape(16.dp))
+                        .background(if (card.active) OnScene.copy(alpha = .08f) else Color.Transparent)
+                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Top,
+                ) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = labelMinHeight), contentAlignment = Alignment.BottomCenter) {
+                        val headerText = if (card.subtitle != null) "${card.title}\n${card.subtitle}" else card.title
+                        Text(
+                            headerText,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (card.active) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                            color = if (card.active) OnScene else Soft,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                    }
+                    Box(Modifier.padding(vertical = 8.dp).size(32.dp), contentAlignment = Alignment.Center) {
+                        card.sky?.let { SkyGlyph(it, card.day, size = 32.dp) }
+                    }
+                    Text(
+                        card.condition,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (card.active) OnScene else Soft,
+                        minLines = 2,
+                        maxLines = 2,
+                    )
                 }
-                val condition = period.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() }
-                Text(condition, Modifier.padding(horizontal = 8.dp), textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelMedium, color = if (period.wet) RainBlue else OnScene)
             }
         }
     }
@@ -110,14 +192,14 @@ private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
 
 @Composable
 private fun ForecastToggle(hourly: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.selectableGroup().clip(CircleShape).background(OnScene.copy(alpha = .07f)).padding(3.dp)) {
+    Row(Modifier.selectableGroup().clip(CircleShape).background(OnScene.copy(alpha = .07f)).padding(4.dp)) {
         for (isHour in listOf(false, true)) {
             val selected = hourly == isHour
             Text(if (isHour) stringResource(R.string.forecast_hourly) else stringResource(R.string.forecast_regional),
                 Modifier.clip(CircleShape).background(OnScene.copy(alpha = if (selected) .24f else 0f))
                     .selectable(selected, role = Role.Tab) { onChange(isHour) }
-                    .padding(horizontal = 13.dp, vertical = 13.dp),
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.labelLarge,
                 color = if (selected) OnScene else Soft)
         }
     }
@@ -158,16 +240,16 @@ private fun HourlyStrip(hours: List<HourPoint>, zone: String?, saved: Boolean) {
                 Column(
                     Modifier.clearAndSetSemantics { contentDescription = description }.width(width).clip(RoundedCornerShape(16.dp))
                         .background(if (!saved && index == 0) OnScene.copy(alpha = .08f) else Color.Transparent)
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(time,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (!saved && index == 0) FontWeight.Bold else FontWeight.Medium),
+                            fontWeight = if (!saved && index == 0) FontWeight.SemiBold else FontWeight.Normal),
                         color = if (!saved && index == 0) OnScene else Soft)
                     SkyGlyph(hour.sky, hour.isDay, Modifier.padding(vertical = 8.dp), 32.dp)
                     Text(Fmt.tempInt(hour.tempC), style = MaterialTheme.typography.labelLarge, color = OnScene)
-                    Text(hour.rainChance?.let { "$it%" } ?: "–", style = MaterialTheme.typography.labelMedium, color = RainBlue)
+                    Text(hour.rainChance?.let { "$it%" } ?: "–", style = MaterialTheme.typography.labelMedium, color = Coral)
                 }
             }
         }
@@ -252,16 +334,17 @@ internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastR
     Column(Modifier.padding(end = 24.dp)) {
         if (recommendation != null) Row(Modifier.padding(top = 16.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             val (title, detail) = recommendation
-            GlyphIcon(Glyph.Umbrella, RainBlue, Modifier.padding(end = 12.dp), 36.dp)
+            val urgentNow = title == stringResource(R.string.take_brolly)
+            GlyphIcon(Glyph.Umbrella, if (urgentNow) Coral else OnSceneSoft, Modifier.padding(end = 12.dp), 28.dp)
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = OnScene)
                 Text(detail, style = MaterialTheme.typography.bodyMedium.copy(
-                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), color = RainBlue)
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), color = if (urgentNow) Coral else Soft)
             }
         }
         if (periods.isEmpty() && hours.isEmpty()) return@Column
         Row(Modifier.padding(top = if (saved) 16.dp else 0.dp, bottom = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-            FlowRow(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
+            FlowRow(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.Center) {
                 val heading = when {
                     !hourly -> if (periods.any { it.startsTomorrow(now) }) stringResource(R.string.forecast_outlook) else stringResource(R.string.forecast_today)
                     saved -> stringResource(R.string.upcoming_hours)
@@ -270,9 +353,8 @@ internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastR
                     hours.size == 1 -> stringResource(R.string.current_hour)
                     else -> stringResource(R.string.next_hours, hours.size)
                 }
-                Text(heading, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold, fontSize = 18.sp), color = OnScene)
-                Text(if (hourly) "· Open-Meteo" else "· NEA", Modifier.padding(start = 6.dp).alignByBaseline(),
+                Text(heading, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium, color = OnScene)
+                Text(if (hourly) "· Open-Meteo" else "· NEA", Modifier.padding(start = 8.dp).alignByBaseline(),
                     style = MaterialTheme.typography.labelMedium, color = Soft)
             }
             if (periods.isNotEmpty() && hours.isNotEmpty()) {
@@ -282,7 +364,7 @@ internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastR
         if (hourly) {
             HourlyStrip(hours, w.zone, saved)
             Text(stringResource(if (hours.any { it.sky == Sky.Snow }) R.string.hourly_precip else R.string.hourly_chance),
-                Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = RainBlue)
-        } else RegionalStrip(periods, now)
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
+        } else RegionalStrip(w, periods, now)
     }
 }

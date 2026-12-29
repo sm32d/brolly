@@ -19,7 +19,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin, Umbrella, Offline }
+enum class Glyph { Plus, Places, Readings, Share, Close, Search, ChevronUp, ChevronRight, Grip, Pin, Umbrella, Offline, External }
 
 /** One stroke weight, round caps, drawn not imported: every icon in Brolly is authored here. */
 @Composable
@@ -107,6 +107,11 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: D
                 drawPath(pin, color, style = st)
                 drawCircle(color, s * 0.09f, o(0.5f, 0.4f), style = st)
             }
+            Glyph.External -> {
+                drawLine(color, o(0.24f, 0.76f), o(0.76f, 0.24f), st.width, StrokeCap.Round)
+                drawLine(color, o(0.32f, 0.24f), o(0.76f, 0.24f), st.width, StrokeCap.Round)
+                drawLine(color, o(0.76f, 0.68f), o(0.76f, 0.24f), st.width, StrokeCap.Round)
+            }
         }
     }
 }
@@ -119,7 +124,7 @@ fun SkyGlyph(sky: Sky, isDay: Boolean, modifier: Modifier = Modifier, size: Dp =
 
 internal fun DrawScope.drawSkyGlyph(sky: Sky, isDay: Boolean) {
     val s = this.size.minDimension
-    val sun = Color(0xFFFFD257)
+    val sun = Color(0xFFEAD08C)
     val cloud = Color(0xFFE9EEF8)
     val dark = Color(0xFFAAB6CC)
     fun cloudAt(cx: Float, cy: Float, k: Float, c: Color) {
@@ -149,13 +154,13 @@ internal fun DrawScope.drawSkyGlyph(sky: Sky, isDay: Boolean) {
             val n = if (sky == Sky.Rain) 3 else 2
             for (i in 0 until n) {
                 val x = s * (0.34f + i * 0.16f)
-                drawLine(Color(0xFF7FB6FF), Offset(x, s * 0.62f), Offset(x - s * 0.05f, s * 0.82f), s * 0.05f, StrokeCap.Round)
+                drawLine(RainBlue, Offset(x, s * 0.62f), Offset(x - s * 0.05f, s * 0.82f), s * 0.05f, StrokeCap.Round)
             }
         }
         Sky.Thunder -> {
             cloudAt(s * 0.5f, s * 0.36f, 1f, dark)
             val p = Path().apply { moveTo(s * 0.54f, s * 0.54f); lineTo(s * 0.42f, s * 0.7f); lineTo(s * 0.52f, s * 0.7f); lineTo(s * 0.44f, s * 0.88f) }
-            drawPath(p, Color(0xFFFFE95C), style = Stroke(s * 0.06f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(p, Color(0xFFEAD08C), style = Stroke(s * 0.06f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         Sky.Snow -> {
             cloudAt(s * 0.5f, s * 0.38f, 1f, cloud)

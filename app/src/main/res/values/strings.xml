@@ -115,7 +115,7 @@
     <string name="result_add">Add</string>
     <string name="result_added">Open</string>
     <string name="add_yours">Your places</string>
-    <string name="add_hint">Find a place</string>
+    <string name="add_hint">Search places</string>
     <string name="add_empty">No matches. Try a different spelling.</string>
     <string name="temp_desc">%1$d degrees Celsius</string>
     <string name="temp_desc_f">%1$d degrees Fahrenheit</string>
@@ -240,7 +240,7 @@
     <string name="hourly_precip">Hourly precipitation chance</string>
     <string name="hour_description">%1$s, %2$s, %3$s, %4$s</string>
     <string name="chance_unknown">Precipitation chance unavailable</string>
-    <string name="nowcast_window">%1$s possible. NEA forecast to %2$s.</string>
+    <string name="nowcast_window">%1$s possible until %2$s.</string>
     <string name="snow_now">Snowing now</string>
     <string name="snow_model">Snow forecast now.</string>
     <string name="snow_falling">Snow is falling now.</string>
@@ -249,7 +249,7 @@
     <string name="take_brolly">Take a brolly</string>
     <string name="pack_brolly">Pack a brolly for later</string>
     <string name="no_brolly">No brolly needed for now</string>
-    <string name="regional_dry">No rain in the NEA outlook.</string>
+    <string name="regional_dry">No rain expected in this outlook.</string>
     <string name="forecast_unavailable">Forecast unavailable</string>
     <string name="snow_coming">Snow on the way</string>
     <string name="snow_possible">Snow possible</string>
@@ -257,7 +257,7 @@
     <string name="chances_unavailable">Rain chances unavailable</string>
     <string name="check_latest">Check the latest forecast.</string>
     <string name="low_chance">Low chance of rain over the next 6 hours.</string>
-    <string name="regional_summary">%1$s %2$s · NEA</string>
+    <string name="regional_summary">%1$s %2$s</string>
     <string name="last_update">Last update %1$s.</string>
     <string name="snow_likely_hour">Snow likely this hour.</string>
     <string name="snow_likely_around">Snow likely around %1$s.</string>
@@ -280,9 +280,10 @@
     <string name="period_night">Night</string>
     <string name="rain_unavailable">Rain update unavailable.</string>
     <string name="no_rain_detected">No rain detected.</string>
-    <string name="forecast_until">%1$s. NEA forecast through %2$s.</string>
+    <string name="forecast_until">%1$s through %2$s.</string>
     <string name="snow_in_min">Snow in about %1$d min.</string>
     <string name="snow_in_h">Snow in about %1$d h.</string>
+    <string name="until_time">to %1$s</string>
     <string name="forecast_hint">Forecast</string>
     <string name="reading_missing">Unavailable</string>
     <string name="feels_temperature">Feels like %1$s</string>
@@ -306,7 +307,7 @@
     <string name="temperature_range">Temperature range</string>
     <string name="range_all">All forecast days</string>
     <string name="one_day">One day</string>
-    <string name="one_day_note">Blue runs from that day’s low to its high. A longer line means a bigger temperature change.</string>
+    <string name="one_day_note">The highlighted bar runs from that day’s low to its high. A longer bar means a bigger temperature change.</string>
     <string name="about_readings">About readings</string>
     <string name="measured_note">A station or regional monitor recorded this value.</string>
     <string name="estimated_note">A forecast model calculated this value.</string>
@@ -385,10 +386,10 @@
     <string name="alerts_blocked">Rain alerts are blocked. Allow notifications in Android settings.</string>
     <string name="alerts_ends_blocked">Android has blocked end-of-rain notifications.</string>
     <string name="alerts_no_location">Add a place from Places to enable alerts. Brolly only checks saved places.</string>
-    <string name="alert_next_half_hour">🌂 %1$s expected in the next 30 minutes.</string>
-    <string name="alert_next_hour">🌂 %1$s expected in the next hour.</string>
-    <string name="alert_next_90">🌂 %1$s expected in the next 90 minutes.</string>
-    <string name="alert_next_two_hours">🌂 %1$s expected in the next 2 hours.</string>
+    <string name="alert_next_half_hour">%1$s expected in the next 30 minutes.</string>
+    <string name="alert_next_hour">%1$s expected in the next hour.</string>
+    <string name="alert_next_90">%1$s expected in the next 90 minutes.</string>
+    <string name="alert_next_two_hours">%1$s expected in the next 2 hours.</string>
     <string name="alert_gauge">Rain appears to have stopped at %1$s. Latest gauge reading at %2$s.</string>
     <string name="alert_sg_rule">When NEA forecasts rain in this area within the next 2 hours.</string>
     <string name="alert_model_rule">Up to 30 minutes before Open-Meteo expects rain.</string>

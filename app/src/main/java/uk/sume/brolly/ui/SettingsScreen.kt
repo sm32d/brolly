@@ -1,9 +1,6 @@
 package uk.sume.brolly.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -121,7 +118,7 @@ fun SettingsScreen(
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                 0f to Color(0xFF05060F).copy(alpha = 0.66f),
-                0.3f to Color(0xFF090D19),
+                0.3f to Ink,
             )))
             Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = if (alerts) 8.dp else 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +237,7 @@ private fun Disclosure(title: String, content: @Composable () -> Unit) {
     val requester = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded.value = !expanded.value }
-            .semantics { stateDescription = description }.heightIn(min = 54.dp).padding(horizontal = 24.dp),
+            .semantics { stateDescription = description }.heightIn(min = 56.dp).padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
             GlyphIcon(Glyph.ChevronUp, Soft, Modifier.graphicsLayer { rotationZ = if (expanded.value) 0f else 180f }, 20.dp)
@@ -257,15 +254,15 @@ private fun Disclosure(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Section(title: String, first: Boolean = false) {
-    if (!first) HorizontalDivider(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp), color = Hair)
-    Text(title, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
-        style = MaterialTheme.typography.labelLarge, color = RainBlue)
+    if (!first) HorizontalDivider(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp), color = Hair)
+    Text(title, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, color = Soft)
 }
 
 @Composable
 private fun PreferenceRow(label: String, value: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)
-        .heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        .heightIn(min = 56.dp).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (LocalDensity.current.fontScale > 1.3f) {
             Column(Modifier.weight(1f)) {
@@ -320,20 +317,13 @@ private fun <T> Setting(
 @Composable
 private fun WebLink(name: String, body: String? = null, link: String, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = link, onClick = onOpen)
-        .heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+        .heightIn(min = 56.dp).padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
-            if (body != null) Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+            if (body != null) Text(body, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
         }
-        Canvas(Modifier.size(18.dp)) {
-            val a = size.width * .22f
-            val b = size.width - a
-            val tip = Offset(b, a)
-            for (start in listOf(Offset(a, b), Offset(a, a), Offset(b, b))) {
-                drawLine(Soft, start, tip, 1.6.dp.toPx(), StrokeCap.Round)
-            }
-        }
+        GlyphIcon(Glyph.External, Soft, size = 18.dp)
     }
 }
 

@@ -102,11 +102,11 @@ internal fun RainSettings(places: List<Place>, hereReady: Boolean, onSave: (Plac
         if (showBlocked) item {
             Text(stringResource(if (blocked) R.string.alerts_blocked else R.string.alerts_ends_blocked),
                 style = MaterialTheme.typography.bodyMedium, color = OnScene)
-            TextButton(onClick = ::openSettings) { Text(stringResource(R.string.alerts_android), color = RainBlue) }
+            TextButton(onClick = ::openSettings) { Text(stringResource(R.string.alerts_android), color = OnSceneSoft) }
         }
         item {
-            Text(stringResource(R.string.alerts_saved), Modifier.semantics { heading() }.padding(bottom = 10.dp),
-                style = MaterialTheme.typography.labelLarge, color = RainBlue)
+            Text(stringResource(R.string.alerts_saved), Modifier.semantics { heading() }.padding(bottom = 12.dp),
+                style = MaterialTheme.typography.labelLarge, color = Soft)
             if (saved.isEmpty()) Text(stringResource(if (here == null) R.string.alerts_no_location else R.string.alerts_empty), Modifier.padding(vertical = 16.dp),
                 style = MaterialTheme.typography.bodyMedium, color = Soft)
         }
@@ -148,7 +148,7 @@ internal fun RainSettings(places: List<Place>, hereReady: Boolean, onSave: (Plac
             val name = here.name.takeUnless { it == stringResource(R.string.here_name) }
                 ?: stringResource(R.string.fixed_place)
             if (unresolved && hereReady && areas != null) {
-                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.alerts_retry), color = RainBlue) }
+                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.alerts_retry), color = Coral) }
             }
             if (fixed == null && hereReady && !unresolved) {
                 Button(onClick = { onSave(here.copy(id = UUID.randomUUID().toString(), name = name, pinned = emptyMap())) },
@@ -160,7 +160,7 @@ internal fun RainSettings(places: List<Place>, hereReady: Boolean, onSave: (Plac
         }
         if (saved.any { it.rainAlerts } && !showBlocked) item {
             TextButton(onClick = ::openSettings, modifier = Modifier.padding(top = 12.dp)) {
-                Text(stringResource(R.string.alerts_android), color = RainBlue)
+                Text(stringResource(R.string.alerts_android), color = OnSceneSoft)
             }
         }
     }

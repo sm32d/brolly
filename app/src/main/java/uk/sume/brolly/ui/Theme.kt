@@ -48,14 +48,14 @@ private val heroFont = FontFamily(
 
 private val type = Typography(
     displayLarge = style(92f, FontWeight.Light, 92f, -2f, tnum = false).copy(fontFamily = heroFont),
-    headlineMedium = style(26f, FontWeight.Bold, 32f),
-    titleLarge = style(21f, FontWeight.Bold, 27f),
-    titleMedium = style(17f, FontWeight.SemiBold, 23f),
+    headlineMedium = style(26f, FontWeight.SemiBold, 32f),
+    titleLarge = style(21f, FontWeight.SemiBold, 27f),
+    titleMedium = style(17f, FontWeight.Medium, 23f),
     bodyLarge = style(19f, FontWeight.Medium, 26f),
     bodyMedium = style(15f, FontWeight.Normal, 21f),
-    labelLarge = style(14f, FontWeight.SemiBold, 20f, 0.2f),
-    labelMedium = style(12f, FontWeight.Medium, 16f, 0.3f),
-    labelSmall = style(11f, FontWeight.Medium, 14f, 0.3f),
+    labelLarge = style(14f, FontWeight.Medium, 20f, 0.1f),
+    labelMedium = style(12f, FontWeight.Normal, 16f, 0.1f),
+    labelSmall = style(11f, FontWeight.Normal, 14f, 0.1f),
 )
 
 private val shapes = Shapes(

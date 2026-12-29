@@ -7,9 +7,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -200,22 +198,26 @@ fun HomeFeed(
             enabled = readingsDepth < 0.2f,
             modifier = Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = (1f - readingsDepth * 4f).coerceIn(0f, 1f) },
         )
-        // Deep in the readings the dots give way to the place you are on, so you never lose it.
+        // Deep in the readings the dots give way to a solid header bar with the place name, so scrolling text never bleeds behind it.
         val cur = places.getOrNull(pager.settledPage - 1)
         val curTemp = cur?.let { states[it.id]?.weather?.tempC }
         // Composed only once it starts to appear: an invisible Surface would still swallow taps meant for the dots.
         if (cur != null && curTemp != null && readingsDepth > 0.25f) {
-            Box(
-                Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp)
-                    .graphicsLayer { alpha = ((readingsDepth - 0.3f) / 0.4f).coerceIn(0f, 1f) },
+            val headerAlpha = ((readingsDepth - 0.3f) / 0.4f).coerceIn(0f, 1f)
+            Column(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .graphicsLayer { alpha = headerAlpha }
+                    .background(Color(0xFF05060F).copy(alpha = 0.96f))
+                    .windowInsetsPadding(WindowInsets.statusBars),
             ) {
-                Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF05060F).copy(alpha = 0.9f)) {
+                Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
                     Text(
                         "${cur.name} · ${Fmt.tempInt(curTemp)}",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 240.dp),
+                        Modifier.padding(horizontal = 64.dp).widthIn(max = 240.dp),
                         style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
             }
         }
     }
@@ -338,9 +340,9 @@ private fun PlacePage(
                 // Same spot as the corner spinner (TopStatus), which takes over once the refresh runs, so the
                 // spinner never jumps from one place to another. This part only fades in as the finger pulls.
                 if (!offline && !state.loading && pull.distanceFraction > 0f) Box(
-                    Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp)
+                    Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp, end = 16.dp)
                         .graphicsLayer { alpha = pull.distanceFraction.coerceIn(0f, 1f) },
-                ) { LoadingIndicator(Modifier.size(44.dp), color = Color.White) }
+                ) { LoadingIndicator(Modifier.size(32.dp), color = Color.White) }
             },
         ) {
         LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = w != null) {
@@ -435,7 +437,7 @@ private fun Info(
                         val minutes = ((now - w.fetchedAtMs) / 60_000L).toInt()
                         val updated = stringResource(R.string.weather_updated, ageText(ctx, minutes))
                         Text(if (sub.isEmpty()) updated else "  ·  $updated",
-                            style = MaterialTheme.typography.labelMedium, color = RainBlue)
+                            style = MaterialTheme.typography.labelMedium, color = Soft)
                     }
                 }
             }
@@ -455,7 +457,7 @@ private fun Info(
             )
             val today = w.todayRange?.takeIf { it.isToday(now, w.zone) }
                 ?: w.days.firstOrNull { it.isToday(now, w.zone) }
-            Spacer(Modifier.padding(horizontal = 14.dp).width(1.dp).height(56.dp).drawBehind {
+            Spacer(Modifier.padding(horizontal = 16.dp).width(1.dp).height(56.dp).drawBehind {
                 drawRect(OnSceneSoft.copy(alpha = .28f))
             })
             Column {
@@ -471,7 +473,7 @@ private fun Info(
         }
         HomeForecast(w, now, forecastRequest)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 10.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (air != null) {
                 // No age in the pill: it pushed Rain onto its own row, and the age is in the readings.
                 Chip(stringResource(R.string.chip_air, air.scale, air.value), urgent = air.value > 100) { onReadings("air") }
@@ -480,9 +482,9 @@ private fun Info(
             if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != uk.sume.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(ctx, w.rainMmH))) { onReadings("rain") }
         }
         SourceSummary(w, now) { onReadings(null) }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
+                if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true, flushStart = true)
             }
             Hint(stringResource(R.string.forecast_hint), Glyph.ChevronUp, onDetails, leading = true)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
@@ -555,16 +557,17 @@ private fun CompactSource(label: String, reading: Reading?, now: Long, modifier:
 }
 
 @Composable
-private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boolean, flip: Boolean = false, modifier: Modifier = Modifier) {
+private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boolean, flip: Boolean = false, flushStart: Boolean = false, modifier: Modifier = Modifier) {
     val g = if (flip) Modifier.graphicsLayer { rotationZ = 180f } else Modifier
     Row(
-        modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 6.dp),
+        modifier.clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick).heightIn(min = 48.dp)
+            .padding(start = if (flushStart) 0.dp else 8.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading) GlyphIcon(glyph, OnScene, g, 22.dp)
+        if (leading) GlyphIcon(glyph, OnScene, g, 20.dp)
         // names may take two lines instead of being cut to "Yishun New ..."
         Text(text, style = MaterialTheme.typography.labelLarge, color = OnScene, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 4.dp))
-        if (!leading) GlyphIcon(glyph, OnScene, g, 22.dp)
+        if (!leading) GlyphIcon(glyph, OnScene, g, 20.dp)
     }
 }
 
@@ -605,7 +608,7 @@ private fun PageDots(pager: PagerState, count: Int, onOpen: () -> Unit, enabled:
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val calm = rememberReducedMotion()
-    val scale by animateFloatAsState(if (pressed && !calm) 0.94f else 1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), label = "press")
+    val scale by animateFloatAsState(if (pressed && !calm) 0.96f else 1f, tween(150, easing = FastOutSlowInEasing), label = "press")
     // The dots are the way into Places, so they are one pill: dots, then the mark that says it opens something.
     // The pill is 40dp; the clickable area around it brings the touch target to 48dp.
     Box(
@@ -661,18 +664,18 @@ private fun rememberOffline(): Boolean {
 @Composable
 private fun TopStatus(state: WeatherState, offline: Boolean, modifier: Modifier) {
     Column(
-        modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, end = 16.dp),
+        modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp, end = 16.dp),
         horizontalAlignment = Alignment.End,
     ) {
         if (offline && !state.loading) {
             val label = stringResource(R.string.device_offline)
-            Box(Modifier.size(44.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-                GlyphIcon(Glyph.Offline, OnScene)
+            Box(Modifier.size(32.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+                GlyphIcon(Glyph.Offline, OnScene, size = 20.dp)
             }
         } else {
             AnimatedVisibility(state.loading, enter = fadeIn() + slideInVertically { -it / 2 }, exit = fadeOut() + slideOutVertically { -it / 2 }) {
                 val label = stringResource(R.string.loading_sky)
-                LoadingIndicator(Modifier.size(44.dp).semantics { contentDescription = label }, color = Color.White)
+                LoadingIndicator(Modifier.size(32.dp).semantics { contentDescription = label }, color = Color.White)
             }
         }
     }
