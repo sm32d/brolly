@@ -22,7 +22,7 @@ HomeFeed (HorizontalPager)
               ├── Place headline and share action
               ├── Daily forecast rows with proportional TemperatureTrack bars + RangeHelp InfoSheet
               ├── Daylight today (Open-Meteo sunrise and sunset in local time, daylight arc and countdown)
-              └── Grouped station readings (tap to expand/pin station, Air/UV IndexScale + InfoSheet, ReadingsInfo modal)
+              └── Readings grid (tap to choose a station in a bottom sheet, Air/UV IndexScale + InfoSheet, Show sources switch in ReadingsInfo)
 ```
 
 - **Settings (`SettingsScreen.kt`)** fades the active sky into a solid background. Rain alerts opens a per-place screen. Units, motion and widget refresh show the current value and open single-choice sheets. About and data sources lists providers, licence and version.
@@ -37,7 +37,7 @@ Defined in `app/src/main/java/uk/sume/brolly/ui/Theme.kt` (design intent in `DES
 - **Typography:** The hero temperature uses bundled Space Grotesk Light at 92sp. Other styles use system sans-serif with tabular figures (`tnum`) so live updates and columns do not jitter.
 - **Accessibility:**
   - Home and Readings share `StatusIcon` in `ReadingComponents.kt`. About readings explains the measured dot, estimated dashed circle, delayed clock and out-of-date minus sign.
-  - Large font scales (`fontScale > 1.25f`) stack metric numbers under their labels in `ReadingSummary` and `IndexScale`.
+  - Readings switch to one column when the space inside the margins is narrower than 304dp scaled for larger text. Home shortcuts and widget destinations use the same row grouping.
   - `rememberReducedMotion()` returns `true` when Android `ANIMATOR_DURATION_SCALE == 0f` **or** `UserSettings.prefs.motion == MotionMode.Calm`, pausing the frame loop in `SkyScene` and disabling transition/bar animations.
   - Touch targets use `48dp` minimum height/size across interactive controls.
 

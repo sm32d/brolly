@@ -158,6 +158,7 @@ fun HomeFeed(
     // Back from Places returns to the place you came from before it leaves the app
     androidx.activity.compose.BackHandler(enabled = pager.currentPage == 0) { scope.launch { goToPage(1) } }
 
+    var showSources by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     // How far the current place has scrolled into its readings: fades the dots out and the place name in.
     var readingsDepth by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
 
@@ -188,6 +189,8 @@ fun HomeFeed(
                 onRetry = { onRetry(place) },
                 onTryAgain = { onTryAgain(place) },
                 onShare = { state.weather?.let { shareWeather(ctx, place, it) } },
+                showSources = showSources,
+                onSourcesChange = { showSources = it },
                 onPin = { kind, station -> onPinStation(place, kind, station) },
                 onNext = { if (page < places.size) scope.launch { goToPage(page + 1) } },
             )
@@ -235,6 +238,8 @@ private fun PlacePage(
     onRetry: () -> Unit,
     onTryAgain: () -> Unit,
     onShare: () -> Unit,
+    showSources: Boolean,
+    onSourcesChange: (Boolean) -> Unit,
     onPin: (String, String) -> Unit,
     onNext: () -> Unit,
 ) {
@@ -254,6 +259,8 @@ private fun PlacePage(
                 highlight = null
             }
         }
+        val columns = if (maxWidth >= 48.dp + 304.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+        val rows = remember(w?.readings, columns) { readingRows(w?.readings.orEmpty().map { it.kind }, columns) }
         val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         var forecastRequest by remember(place.id) { androidx.compose.runtime.mutableStateOf<ForecastRequest?>(null) }
@@ -264,11 +271,10 @@ private fun PlacePage(
                 forecastRequest = ForecastRequest(hourly = section == "Hourly")
             }
             androidx.compose.runtime.withFrameNanos { }
-            val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
-            val air = groups.indexOf("air")
+            val air = rows.indexOfFirst { "air" in it }
             val index = when {
-                section == "Daily" && list.layoutInfo.totalItemsCount > groups.size + 4 -> 2
-                section == "Air" && air >= 0 -> list.layoutInfo.totalItemsCount - groups.size - 1 + air
+                section == "Daily" && list.layoutInfo.totalItemsCount > rows.size + 4 -> 2
+                section == "Air" && air >= 0 -> list.layoutInfo.totalItemsCount - rows.size - 1 + air
                 else -> 0
             }
             list.scrollToItem(index.coerceAtLeast(0))
@@ -350,10 +356,9 @@ private fun PlacePage(
 
                             showAge = state.failed || offline,
                             onReadings = { kind ->
-                                val groups = w.readings.map { it.kind }.distinct().sortedBy(::order)
                                 // The heading and bottom spacer surround the reading rows.
-                                val heading = list.layoutInfo.totalItemsCount - groups.size - 2
-                                val target = heading + groups.indexOf(kind.orEmpty()) + 1
+                                val heading = list.layoutInfo.totalItemsCount - rows.size - 2
+                                val target = heading + rows.indexOfFirst { kind.orEmpty() in it } + 1
                                 scope.launch {
                                     moveTo(target.coerceAtLeast(1), -heightPx.toInt() / 8)
                                     highlight = kind
@@ -367,7 +372,7 @@ private fun PlacePage(
                     }
                 }
             }
-            if (w != null) details(place, w, onShare, onPin, highlight)
+            if (w != null) details(place, w, onShare, onPin, highlight, rows, showSources, onSourcesChange)
         }
         }
 

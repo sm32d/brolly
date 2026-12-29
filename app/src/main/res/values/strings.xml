@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Brolly</string>
 
@@ -91,8 +91,10 @@
     <string name="removed_msg">%1$s removed</string>
     <string name="action_undo">Undo</string>
     <string name="action_done">Done</string>
-    <string name="pin_hint">Tap a station to show it above.</string>
-    <string name="pin_action">Show this station above</string>
+    <string name="pin_hint">Choose a station for this place.</string>
+    <string name="wind_pin_hint">Choose a station for wind speed.</string>
+    <string name="wind_direction_detail">%1$s · Direction estimated by Open-Meteo · %2$s</string>
+    <string name="pin_action">Use this station</string>
     <string name="sheet_now">Now</string>
     <string name="sheet_forecast_note">Forecast hours are computed by a model, not read from stations.</string>
     <string name="legend_measured">Measured</string>
@@ -102,7 +104,8 @@
     <string name="sheet_legend_note">Measured: read by a station near you. Estimated: computed by a forecast model (Open-Meteo), not read by any sensor.</string>
     <string name="shown_above">Shown above</string>
     <string name="show_stations">Show %1$d stations</string>
-    <string name="hide_stations">Hide stations</string>
+    <string name="show_sources">Show sources</string>
+    <string name="station_picker">%1$s station</string>
     <string name="action_open_readings">Show readings</string>
     <string name="move_down">Move %1$s down</string>
     <string name="reorder_handle">Reorder %1$s</string>
@@ -397,4 +400,3 @@
     <string name="rain_start_now">Rain may be starting now.</string>
     <string name="rain_end_now">Rain may be easing now.</string>
 </resources>
-

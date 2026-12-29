@@ -3,6 +3,7 @@ package uk.sume.brolly.ui
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -26,12 +27,17 @@ import kotlin.math.roundToInt
 @Composable
 internal fun InfoButton(label: String, click: () -> Unit) {
     IconButton(onClick = click, modifier = Modifier.semantics { contentDescription = label }) {
+        InfoMark()
+    }
+}
+
+@Composable
+private fun InfoMark() {
         Canvas(Modifier.size(19.dp)) {
             drawCircle(Soft, size.width * .45f, style = Stroke(1.5.dp.toPx()))
             drawCircle(Soft, 1.dp.toPx(), Offset(center.x, size.height * .31f))
             drawLine(Soft, center, Offset(center.x, size.height * .7f), 1.7.dp.toPx(), StrokeCap.Round)
         }
-    }
 }
 
 @Composable
@@ -92,7 +98,7 @@ private fun RangeKey(color: Color) {
     Box(Modifier.size(24.dp, 5.dp).background(color, RoundedCornerShape(3.dp)))
 }
 
-private val ChevronColumn = 26.dp
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,10 +128,18 @@ private fun Explanation(title: String, detail: String, icon: @Composable () -> U
 }
 
 @Composable
-internal fun ReadingsInfo(readings: List<Reading>) {
+internal fun ReadingsInfo(readings: List<Reading>, showSources: Boolean, onChange: (Boolean) -> Unit) {
     var show by remember { mutableStateOf(false) }
     InfoButton(stringResource(R.string.about_readings)) { show = true }
     if (show) InfoSheet(stringResource(R.string.about_readings), { show = false }) {
+        Row(Modifier.fillMaxWidth().toggleable(showSources, role = Role.Switch, onValueChange = onChange),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.show_sources), Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Switch(checked = showSources, onCheckedChange = null, colors = SwitchDefaults.colors(
+                checkedTrackColor = Coral, checkedThumbColor = Ink, uncheckedTrackColor = Sheet, uncheckedThumbColor = Soft))
+        }
+        HorizontalDivider(color = Hair)
         Explanation(stringResource(R.string.legend_measured), stringResource(R.string.measured_note)) { StatusIcon(Freshness.Live) }
         Explanation(stringResource(R.string.legend_estimated), stringResource(R.string.estimated_note)) { StatusIcon(Freshness.Model) }
         Explanation(stringResource(R.string.legend_delayed), stringResource(R.string.delayed_note)) { StatusIcon(Freshness.Delayed) }
@@ -235,7 +249,8 @@ internal fun airBandTone(scale: String, band: AirBand): Color = when (band) {
 }
 
 @Composable
-private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: Boolean) {
+private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolean) {
+    val stale = r.freshness(now) == Freshness.Stale
     val uv = r.kind == "uv"
     val ctx = LocalContext.current
     val ranges = if (uv) emptyList() else airBands(r.unit)
@@ -249,24 +264,13 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
     val fraction = if (next == null) .5f else ((value-limits[band])/(next-limits[band])).toFloat().coerceIn(0f,1f)
     var show by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.explain_scale, title)) { show = true }
-        .padding(horizontal = 24.dp, vertical = 12.dp)
-        .padding(end = if (hasChevrons) ChevronColumn else 0.dp)) {
-        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f ||
-            airBand == AirBand.UnhealthyForSensitiveGroups
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MetricIcon(r.kind)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
-                if (stacked) IndexValue(uv, value, stale, labels[band], tones[band], Alignment.Start)
-                ReadingSource(r)
-            }
-            if (!stacked) {
-                Spacer(Modifier.width(8.dp))
-                IndexValue(uv, value, stale, labels[band], tones[band], Alignment.End)
-            }
-        }
-        BandTrack(tones, band, fraction, stale, Modifier.padding(start = 36.dp, top = 8.dp))
+        .padding(vertical = 14.dp)) {
+        MetricHeader(r.kind, title, null) { InfoMark() }
+        ReadingNumber(if (uv) "%.1f".format(value) else value.toInt().toString(), stale)
+        Text(labels[band].replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall,
+            color = if (stale) Soft else tones[band])
+        ReadingSource(r, now, showSources, compactEstimate = uv)
+        BandTrack(tones, band, fraction, stale, Modifier.padding(top = 8.dp))
     }
     if (show) InfoSheet(title, { show = false }) {
         val number = if (uv) "%.1f".format(value) else value.toInt().toString()
@@ -281,7 +285,7 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
                     color = if (stale) Soft else tones[band],
                     style = MaterialTheme.typography.titleMedium)
             }
-            ReadingSource(r)
+            ReadingSource(r, now, true)
             BandTrack(tones, band, fraction, stale)
             Text(if (uv) stringResource(R.string.uv_higher) else
                 stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
@@ -327,78 +331,83 @@ private fun BandTrack(tones: List<Color>, band: Int, fraction: Float, stale: Boo
 }
 
 @Composable
-private fun IndexValue(uv: Boolean, value: Double, stale: Boolean, label: String, tone: Color, alignment: Alignment.Horizontal) {
-    Column(horizontalAlignment = alignment) {
-        ReadingNumber(if (uv) "%.1f".format(value) else value.toInt().toString(), stale)
-        Text(label.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium,
-            color = if (stale) Soft else tone)
-    }
-}
-
-@Composable
-private fun ReadingSource(r: Reading) {
-    val ctx = LocalContext.current
-    val now = rememberNow()
+private fun ReadingSource(
+    r: Reading, now: Long, showSources: Boolean, note: String? = null, compactEstimate: Boolean = false,
+) {
     val status = r.freshness(now)
     val name = if (r.modelled) r.source else r.station.removeSuffix(" Meteorological Station")
     val statusLabel = stringResource(status.labelRes())
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    val age = r.ageLabel(LocalContext.current, now)
+    val color = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
+    Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.padding(top = 1.dp).semantics { stateDescription = statusLabel }) { StatusIcon(status, 14.dp) }
-        Text(buildAnnotatedString {
-            append(name)
-            append(" · ")
-            val ageColor = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
-            withStyle(SpanStyle(color = ageColor)) { append(r.ageLabel(ctx, now)) }
-        }, style = MaterialTheme.typography.labelMedium, color = Soft)
+        val caption = when (status) {
+            Freshness.Live, Freshness.Delayed -> age
+            Freshness.Model -> if (compactEstimate) age else "$statusLabel · $age"
+            Freshness.Stale -> "$statusLabel · $age"
+        }
+        Text(caption, style = MaterialTheme.typography.labelMedium, color = color)
     }
+    if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = Soft)
+    if (showSources) Text(name, style = MaterialTheme.typography.labelMedium, color = Soft)
 }
 
 @Composable
 private fun ReadingNumber(value: String, stale: Boolean) {
     val calm = uk.sume.brolly.ui.scene.rememberReducedMotion()
     Crossfade(value, animationSpec = tween(if (calm) 0 else 180), label = "reading") { text ->
-        val cut = text.indexOfFirst { it == ' ' || it == '%' || it == '°' }.let { if (it < 0) text.length else it }
+        val cut = text.indexOfFirst { it == ' ' || it == '%' }.let { if (it < 0) text.length else it }
         Text(buildAnnotatedString {
             append(text.take(cut))
-            withStyle(SpanStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Soft)) {
-                append(text.drop(cut).replace(' ', '\u00a0'))
+            withStyle(SpanStyle(fontSize = if (text.endsWith('%')) 21.sp else 16.sp,
+                fontWeight = FontWeight.Medium, color = Soft)) {
+                append(text.drop(cut))
             }
-        }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 22.sp,
-            fontWeight = FontWeight.SemiBold), color = if (stale) Faint else OnScene)
+        }, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum", fontSize = 32.sp,
+            lineHeight = 39.sp, fontWeight = FontWeight.SemiBold), color = if (stale) Faint else OnScene)
     }
 }
 
 @Composable
-internal fun ReadingSummary(r: Reading, title: String, value: String, stale: Boolean,
-                            multi: Boolean, hasChevrons: Boolean, turn: Float, note: String?, modifier: Modifier,
-                            bearing: Int?, direction: String?, directionSource: String?) {
+private fun MetricHeader(kind: String, title: String, bearing: Int?, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (bearing != null) WindCompass(bearing) else MetricIcon(kind)
+        Spacer(Modifier.width(7.dp))
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
+        trailing()
+    }
+}
+
+@Composable
+internal fun ReadingSummary(
+    r: Reading, title: String, value: String, now: Long, showSources: Boolean, note: String?,
+    bearing: Int?, direction: String?, directionSource: String?, chooseLabel: String?, onChoose: () -> Unit,
+) {
     if (r.kind == "air" || r.kind == "uv") {
-        IndexScale(r, stale, title, hasChevrons)
+        IndexScale(r, now, title, showSources)
         return
     }
-    Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (bearing != null) WindCompass(bearing) else MetricIcon(r.kind)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (direction == null) title else stringResource(R.string.wind_title, title, direction),
-                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
-                if (!stacked) ReadingNumber(value, stale)
-            }
-            if (stacked) ReadingNumber(value, stale)
-            ReadingSource(r)
-            if (directionSource != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.padding(top = 1.dp)) { StatusIcon(Freshness.Model, 14.dp) }
-                    Text(directionSource, style = MaterialTheme.typography.labelMedium, color = Soft)
+    val action = if (chooseLabel == null) Modifier else Modifier.clickable(
+        onClickLabel = chooseLabel, role = Role.Button, onClick = onChoose)
+    Column(Modifier.fillMaxWidth().fillMaxHeight().then(action).padding(vertical = 14.dp)) {
+        MetricHeader(r.kind, title, bearing) {
+            if (chooseLabel != null) GlyphIcon(Glyph.ChevronRight, Soft, size = 18.dp)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReadingNumber(value, r.freshness(now) == Freshness.Stale)
+            if (direction != null && directionSource != null) {
+                val estimated = stringResource(R.string.legend_estimated)
+                Row(Modifier.align(Alignment.CenterVertically).semantics {
+                    contentDescription = "$direction, $estimated, $directionSource"
+                }, verticalAlignment = Alignment.CenterVertically) {
+                    StatusIcon(Freshness.Model, 12.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(direction, style = MaterialTheme.typography.labelLarge, color = Soft)
                 }
             }
-            if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = Soft)
         }
-        if (hasChevrons) Box(Modifier.width(ChevronColumn), contentAlignment = Alignment.CenterEnd) {
-            if (multi) GlyphIcon(Glyph.ChevronUp, Soft, Modifier.graphicsLayer { rotationZ = turn }, 18.dp)
-        }
+        ReadingSource(r, now, showSources, note)
+        if (showSources && directionSource != null) Text(directionSource,
+            style = MaterialTheme.typography.labelMedium, color = Soft)
     }
 }

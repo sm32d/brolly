@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.platform.LocalDensity
@@ -62,8 +60,10 @@ import uk.sume.brolly.data.AirQuality
 import uk.sume.brolly.data.DayPoint
 import uk.sume.brolly.data.Sky
 import uk.sume.brolly.data.Freshness
-import uk.sume.brolly.data.AirBand
-import uk.sume.brolly.data.UvBand
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import uk.sume.brolly.data.band
 import uk.sume.brolly.data.Place
 import uk.sume.brolly.data.PlaceWeather
@@ -101,15 +101,20 @@ internal fun Freshness.labelRes() = when (this) {
     Freshness.Stale -> R.string.legend_stale
 }
 
-private val HERO_KINDS = setOf("temp", "rain", "air", "uv")
+private val localKinds = listOf("rain", "wind", "temp", "humidity")
+
+internal fun readingRows(kinds: List<String>, columns: Int): List<List<String>> =
+    (localKinds.filter { it in kinds }.chunked(columns) +
+        listOf("air", "uv").filter { it in kinds }.chunked(columns))
 
 /**
  * Forecast and reading rows share the home list so shortcuts can scroll directly to a metric.
  */
-fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Unit, onPin: (String, String) -> Unit, highlight: String?) {
-    val groups = weather.readings
-        .sortedWith(compareBy({ order(it.kind) }, { it.modelled }))
-        .groupBy { it.kind }
+internal fun LazyListScope.details(
+    place: Place, weather: PlaceWeather, onShare: () -> Unit, onPin: (String, String) -> Unit,
+    highlight: String?, rows: List<List<String>>, showSources: Boolean, onSourcesChange: (Boolean) -> Unit,
+) {
+    val groups = weather.readings.sortedBy { it.modelled }.groupBy { it.kind }
 
     item(key = "d-head") {
         val ctx = LocalContext.current
@@ -173,39 +178,39 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
         }
     }
     item(key = "d-readings") {
-        Column(Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 6.dp)) {
-            SectionTitle(stringResource(R.string.action_stations)) { ReadingsInfo(weather.readings) }
+        Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
+            SectionTitle(stringResource(R.string.action_stations)) {
+                ReadingsInfo(weather.readings, showSources, onSourcesChange)
+            }
         }
     }
-    // Reserve one shared trailing column only where station selection exists.
-    val hasChevrons = groups.any { (kind, rows) -> order(kind) < 4 && rows.size > 1 }
-    val kinds = groups.keys.toList()
-    kinds.forEachIndexed { index, kind ->
-        val local = order(kind) < 4
-        val first = index == 0 || local != (order(kinds[index - 1]) < 4)
-        item(key = "g-$kind") {
-            Column {
-                if (first) Text(if (local) stringResource(R.string.local_conditions) else stringResource(R.string.air_sun),
-                    Modifier.padding(start = 24.dp, top = 14.dp, bottom = 10.dp).semantics { heading() },
+    rows.forEachIndexed { index, kinds ->
+        val local = kinds.first() in localKinds
+        val first = index == 0 || local != (rows[index - 1].first() in localKinds)
+        item(key = "g-${kinds.first()}") {
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                if (first) Text(stringResource(if (local) R.string.local_conditions else R.string.air_sun),
+                    Modifier.padding(top = if (index == 0) 8.dp else 14.dp, bottom = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleSmall, color = Soft)
-                HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin, highlight, hasChevrons,
-                    if (kind == "wind") weather else null)
+                HorizontalDivider(color = Hair)
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    kinds.forEachIndexed { i, kind ->
+                        if (i > 0) androidx.compose.material3.VerticalDivider(
+                            Modifier.padding(horizontal = 14.dp, vertical = 14.dp), color = Hair)
+                        androidx.compose.runtime.key(kind) {
+                            Box(Modifier.weight(1f).background(if (highlight == kind) Coral.copy(alpha = .16f) else Color.Transparent)) {
+                                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin,
+                                    showSources, weather.takeIf { kind == "wind" })
+                            }
+                        }
+                    }
+                }
             }
         }
     }
     item(key = "d-bottom") {
         Spacer(Modifier.navigationBarsPadding().height(40.dp))
     }
-}
-
-internal fun order(kind: String) = when (kind) {
-    "rain" -> 0
-    "temp" -> 1
-    "humidity" -> 2
-    "wind" -> 3
-    "air" -> 4
-    else -> 5
 }
 
 private fun kindRes(kind: String) = when (kind) {
@@ -284,50 +289,15 @@ private fun readingValue(ctx: android.content.Context, r: Reading): String = whe
     else -> if (r.unit == "%") "${r.value.roundToInt()}%" else "${r.value.roundToInt()} ${r.unit}"
 }
 
-/** A reading value with its status word tinted, so an unhealthy row is scannable at a glance. */
 @Composable
-private fun ValueText(r: Reading, value: String) {
-    val statusColor = when (r.kind) {
-        "air" -> AirQuality(r.value.roundToInt(), r.unit, r.source, r.observedAtMs).band().let { band ->
-            if (r.unit != "PSI") airBandTone(r.unit, band) else when (band) {
-                AirBand.Good -> Color(0xFF7BD88F)
-                AirBand.Moderate -> Color(0xFFFFD98A)
-                else -> Color(0xFFFF997C)
-            }
-        }
-        "uv" -> when (uvBand(r.value)) {
-            UvBand.Low -> Color(0xFF7BD88F)
-            UvBand.Moderate -> Color(0xFFFFD98A)
-            else -> Color(0xFFFF997C)
-        }
-        else -> null
-    }
-    val cut = value.lastIndexOf(" · ")
-    if (statusColor == null || cut < 0) {
-        Text(value, style = MaterialTheme.typography.titleMedium, color = OnScene)
-    } else {
-        Column(horizontalAlignment = Alignment.End) {
-            Text(value.substring(0, cut), style = MaterialTheme.typography.titleMedium, color = OnScene)
-            Text(
-                value.substring(cut + 3).replaceFirstChar { it.uppercase() },
-                style = MaterialTheme.typography.labelMedium, color = statusColor,
-            )
-        }
-    }
-}
-
-/**
- * One reading kind: a summary line (the nearest station's value), and when several stations report,
- * a tap opens them with distance and age. The station behind the hero's number is tagged "Shown above".
- */
-@Composable
-private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pinned: String?, onPin: (String, String) -> Unit, highlight: String?, hasChevrons: Boolean, wind: PlaceWeather?) {
+private fun ReadingGroup(
+    placeId: String, kind: String, rows: List<Reading>, pinned: String?,
+    onPin: (String, String) -> Unit, showSources: Boolean, wind: PlaceWeather?,
+) {
     val ctx = LocalContext.current
     val now = rememberNow()
     var open by androidx.compose.runtime.saveable.rememberSaveable(placeId, kind) { mutableStateOf(false) }
     val primary = rows.first()
-    val multi = rows.size > 1
-    val heroKind = kind in HERO_KINDS
     val label = when {
         primary.unit == "PSI" -> stringResource(R.string.psi_daily)
         kind == "air" -> stringResource(R.string.us_aqi)
@@ -340,132 +310,75 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     val direction = bearing?.let {
         stringResource(R.string.wind_origin, androidx.compose.ui.res.stringArrayResource(R.array.wind_origins)[windSector(it)])
     }
-    val directionSource = if (bearing != null) {
-        val age = ageText(ctx, ((now - requireNotNull(wind.windDirectionTimeMs)) / 60_000).toInt())
-        stringResource(R.string.wind_estimate, age)
+    val directionAge = if (bearing != null) {
+        ageText(ctx, ((now - requireNotNull(wind.windDirectionTimeMs)) / 60_000).toInt())
     } else null
-    val directionDescription = directionSource?.let { "$it, " + stringResource(R.string.legend_estimated) }
-    val value = readingValue(ctx, primary)
-    val f = primary.freshness(now)
-    val status = stringResource(f.labelRes())
-    val shown = stringResource(R.string.shown_above)
-    val hourly = stringResource(R.string.updates_hourly)
-    val sub = buildString {
-        append(if (primary.modelled) primary.source else primary.station)
-        if (primary.cadenceMin >= 60 && !primary.modelled) { append(" · "); append(hourly) }
-        append(" · "); append(primary.ageLabel(ctx, now).replace(' ', '\u00a0'))
-    }
-    // A tag only where a choice of station exists: "Your pick" once you have chosen one.
-    val picked = multi && pinned != null && primary.station == pinned
+    val directionSource = directionAge?.let { stringResource(R.string.wind_estimate, it) }
     val pinLost = pinned != null && rows.none { it.station == pinned }
-    val nearest = rows.filter { it.distanceKm != null }.minByOrNull { it.distanceKm!! }
-    val yourPick = stringResource(R.string.your_pick)
-    val nearestTag = stringResource(R.string.nearest)
-    val toggleLabel = if (open) stringResource(R.string.hide_stations) else stringResource(R.string.show_stations, rows.size)
-    val calm = uk.sume.brolly.ui.scene.rememberReducedMotion()
-    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 0f else 180f, androidx.compose.animation.core.tween(if (calm) 0 else 220), label = "chev")
+    val canChoose = kind in localKinds && (rows.size > 1 || pinned != null)
+    val chooseLabel = if (canChoose) stringResource(R.string.show_stations, rows.size) else null
+    ReadingSummary(primary, label, readingValue(ctx, primary), now, showSources,
+        if (pinLost) stringResource(R.string.pin_unavailable) else null,
+        bearing, direction, directionSource, chooseLabel, onChoose = { open = true })
 
-    val requester = remember { BringIntoViewRequester() }
-    val expanded = remember { androidx.compose.animation.core.MutableTransitionState(open && multi) }
-    expanded.targetState = open && multi
-    var requested by remember { mutableStateOf(false) }
-    LaunchedEffect(expanded.isIdle, expanded.currentState, requested) {
-        if (requested && expanded.isIdle && expanded.currentState) {
-            androidx.compose.runtime.withFrameNanos { }
-            requester.bringIntoView()
-            requested = false
-        }
-    }
+    if (!open || !canChoose) return
+    val nearest = rows.filter { it.distanceKm != null }.minByOrNull { it.distanceKm!! }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     fun select(station: String) {
+        open = false
         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
         onPin(kind, station)
     }
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester).background(if (highlight == kind) Coral.copy(alpha = 0.16f) else Color.Transparent)) {
-        ReadingSummary(primary, label, value, f == Freshness.Stale, multi, hasChevrons, turn,
-            when {
-                pinLost -> stringResource(R.string.pin_unavailable)
-                picked -> yourPick
-                else -> null
-            },
-            Modifier.then(if (multi) Modifier.clickable(onClickLabel = toggleLabel) { open = !open; requested = open } else Modifier)
-                .semantics(mergeDescendants = true) { contentDescription = listOfNotNull("$label $value, $sub, $status", direction, directionDescription).joinToString(", ") },
-            bearing, direction, directionSource,
-        )
-        androidx.compose.animation.AnimatedVisibility(
-            visibleState = expanded,
-            enter = if (calm) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(260)) + androidx.compose.animation.fadeIn(),
-            exit = if (calm) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(200)) + androidx.compose.animation.fadeOut(),
-        ) {
-            val canPin = kind in setOf("temp", "rain", "humidity", "wind")
-            // reordering after a pick cross-fades instead of jumping
-            androidx.compose.animation.Crossfade(targetState = rows.map { it.station }, animationSpec = androidx.compose.animation.core.tween(if (calm) 0 else 220), label = "stations") { order ->
-                val ordered = order.mapNotNull { n -> rows.firstOrNull { it.station == n } }
-                Column(Modifier.padding(bottom = 8.dp)) {
-                    if (canPin) Text(
-                        stringResource(if (pinLost) R.string.pin_lost else R.string.pin_hint),
-                        Modifier.padding(start = 44.dp, end = 24.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.labelMedium, color = Faint,
-                    )
-                    ordered.forEachIndexed { i, r ->
-                        val tag = when {
-                            i == 0 && picked -> yourPick
-                            i == 0 && heroKind -> shown
-                            r === nearest && picked -> nearestTag
-                            else -> null
-                        }
-                        // the first row drives the hero; tapping it again does nothing, tapping another picks it
-                        StationRow(ctx, r, now, tag = tag, onPick = if (canPin && i > 0) ({ select(r.station) }) else null)
-                    }
-                    if (canPin && pinned != null) Text(
-                        stringResource(R.string.use_nearest),
-                        Modifier.padding(start = 44.dp, top = 4.dp).clip(RoundedCornerShape(12.dp))
-                            .clickable { select("") }.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.labelLarge, color = OnScene,
-                    )
+    InfoSheet(stringResource(R.string.station_picker, label), { open = false }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val hint = when {
+                pinLost -> R.string.pin_lost
+                kind == "wind" -> R.string.wind_pin_hint
+                else -> R.string.pin_hint
+            }
+            Text(stringResource(hint), style = MaterialTheme.typography.bodyMedium, color = Soft)
+            if (direction != null && directionAge != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusIcon(Freshness.Model, 14.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.wind_direction_detail, direction, directionAge),
+                        style = MaterialTheme.typography.labelLarge, color = Soft)
                 }
             }
         }
-        if (open && multi) Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun StationRow(ctx: android.content.Context, r: Reading, now: Long, tag: String?, onPick: (() -> Unit)?) {
-    val useLabel = stringResource(R.string.pin_action)
-    val tagged = tag != null
-    val f = r.freshness(now)
-    val status = stringResource(f.labelRes())
-    val where = r.distanceKm?.let { distText(ctx, it) } ?: r.source
-    val sub = "$where · ${r.ageLabel(ctx, now)}"
-    val value = readingValue(ctx, r)
-    Row(
-        Modifier.fillMaxWidth()
-            .then(if (onPick != null) Modifier.clickable(onClickLabel = useLabel, onClick = onPick) else Modifier)
-            .semantics(mergeDescendants = true) { contentDescription = "${r.station}, $value, $sub${if (tag != null) ", $tag" else ""}, $status" }
-            .padding(start = 44.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StatusIcon(f, 16.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(r.station, style = MaterialTheme.typography.titleSmall, color = OnScene)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(sub, style = MaterialTheme.typography.labelMedium, color = Soft)
-                if (tag != null) ShownTag(tag, Modifier.padding(start = 8.dp))
+        Column {
+            rows.forEach { r ->
+                HorizontalDivider(color = Hair)
+                val tag = when {
+                    r.station == pinned -> stringResource(R.string.your_pick)
+                    r === nearest -> stringResource(R.string.nearest)
+                    else -> null
+                }
+                val selected = r === primary
+                Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                    if (selected) open = false else select(r.station)
+                }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected, onClick = null,
+                        colors = RadioButtonDefaults.colors(selectedColor = RainBlue, unselectedColor = Soft))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.station, style = MaterialTheme.typography.titleMedium, color = OnScene)
+                        val where = r.distanceKm?.let { distText(ctx, it) } ?: r.source
+                        val status = r.freshness(now)
+                        val warning = if (status == Freshness.Live) null else stringResource(status.labelRes())
+                        Text(listOfNotNull(tag, where, warning, r.ageLabel(ctx, now)).joinToString(" · "),
+                            style = MaterialTheme.typography.labelMedium, color = Soft)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(readingValue(ctx, r), style = MaterialTheme.typography.titleMedium,
+                        color = if (r.freshness(now) == Freshness.Stale) Faint else OnScene)
+                }
             }
+            if (pinned != null) Text(stringResource(R.string.use_nearest),
+                Modifier.fillMaxWidth().clickable { select("") }.padding(vertical = 14.dp),
+                style = MaterialTheme.typography.labelLarge, color = RainBlue)
         }
-        Spacer(Modifier.width(12.dp))
-        ValueText(r, value)
     }
-}
-
-@Composable
-private fun ShownTag(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp),
-        style = MaterialTheme.typography.labelSmall, color = OnScene, maxLines = 1,
-    )
 }
 
 // ---------------------------------------------------------------------------------------
