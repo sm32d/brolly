@@ -238,7 +238,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val elapsed = lastTry[placeId]?.let { attemptedAt - it } ?: Long.MAX_VALUE
         if (elapsed in 0L until 20_000L) {
             if (feedback && force)
-                android.widget.Toast.makeText(getApplication(), "Checked " + elapsed / 1000 + "s ago", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.checked_seconds, elapsed / 1000), android.widget.Toast.LENGTH_SHORT).show()
             return
         }
         val version = (versions[placeId] ?: 0L) + 1

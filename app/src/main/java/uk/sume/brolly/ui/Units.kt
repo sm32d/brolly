@@ -1,5 +1,7 @@
 package uk.sume.brolly.ui
 
+import android.content.Context
+import uk.sume.brolly.R
 import uk.sume.brolly.data.RainUnit
 import uk.sume.brolly.data.TempUnit
 import uk.sume.brolly.data.UserSettings
@@ -12,7 +14,8 @@ import kotlin.math.roundToInt
  * screen that calls them redraws when a setting changes.
  */
 object Fmt {
-    fun temp(c: Double): Double = if (UserSettings.prefs.temp == TempUnit.F) c * 9.0 / 5.0 + 32.0 else c
+    fun temp(c: Double, unit: TempUnit = UserSettings.prefs.temp): Double =
+        if (unit == TempUnit.F) c * 9.0 / 5.0 + 32.0 else c
 
     fun tempInt(c: Double): String = "${temp(c).roundToInt()}°"
 
@@ -23,22 +26,23 @@ object Fmt {
         RainUnit.InH -> (mmH / 25.4).let { v -> if (v < 0.005) "0" else if (v >= 1) "%.1f".format(v) else "%.2f".format(v) }
     }
 
-    fun rainUnit(): String = if (UserSettings.prefs.rain == RainUnit.InH) "in/h" else "mm/h"
+    fun rainUnit(unit: RainUnit) = if (unit == RainUnit.InH) R.string.unit_in_h else R.string.unit_mm_h
 
-    fun rain(mmH: Double): String = "${rainNumber(mmH)} ${rainUnit()}"
+    fun rain(ctx: Context, mmH: Double): String =
+        ctx.getString(R.string.with_unit, rainNumber(mmH), ctx.getString(rainUnit(UserSettings.prefs.rain)))
 
-    fun windUnit(): String = when (UserSettings.prefs.wind) {
-        WindUnit.Kmh -> "km/h"
-        WindUnit.Mph -> "mph"
-        WindUnit.Ms -> "m/s"
+    fun windUnit(unit: WindUnit) = when (unit) {
+        WindUnit.Kmh -> R.string.unit_kmh
+        WindUnit.Mph -> R.string.unit_mph
+        WindUnit.Ms -> R.string.unit_ms
     }
 
-    fun wind(kmh: Double): String {
-        val v = when (UserSettings.prefs.wind) {
+    fun wind(ctx: Context, kmh: Double, unit: WindUnit = UserSettings.prefs.wind): String {
+        val v = when (unit) {
             WindUnit.Kmh -> kmh
             WindUnit.Mph -> kmh * 0.621371
             WindUnit.Ms -> kmh / 3.6
         }
-        return "${v.roundToInt()} ${windUnit()}"
+        return ctx.getString(R.string.with_unit, v.roundToInt().toString(), ctx.getString(windUnit(unit)))
     }
 }

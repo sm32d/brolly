@@ -19,6 +19,8 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import uk.sume.brolly.data.*
+import uk.sume.brolly.R
+import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 
 @Composable
@@ -34,7 +36,7 @@ internal fun InfoButton(label: String, click: () -> Unit) {
 
 @Composable
 internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: () -> Unit) {
-    InfoSheet("Temperature range", close) {
+    InfoSheet(stringResource(R.string.temperature_range), close) {
         val progress = remember { androidx.compose.animation.core.Animatable(0f) }
         val calm = uk.sume.brolly.ui.scene.rememberReducedMotion()
         LaunchedEffect(calm) {
@@ -55,10 +57,10 @@ internal fun RangeHelp(days: List<DayPoint>, low: Double, high: Double, close: (
             }
         }
         HorizontalDivider(color = Hair)
-        Explanation("All forecast days", "The gray line runs from the lowest low (${Fmt.tempInt(low)}) to the highest high (${Fmt.tempInt(high)}).") {
+        Explanation(stringResource(R.string.range_all), stringResource(R.string.range_all_note, Fmt.tempInt(low), Fmt.tempInt(high))) {
             RangeKey(Soft.copy(alpha = .55f))
         }
-        Explanation("One day", "Blue runs from that day’s low to its high. A longer line means a bigger temperature change.") {
+        Explanation(stringResource(R.string.one_day), stringResource(R.string.one_day_note)) {
             RangeKey(RainBlue)
         }
     }
@@ -122,16 +124,16 @@ private fun Explanation(title: String, detail: String, icon: @Composable () -> U
 @Composable
 internal fun ReadingsInfo(readings: List<Reading>) {
     var show by remember { mutableStateOf(false) }
-    InfoButton("About readings") { show = true }
-    if (show) InfoSheet("About readings", { show = false }) {
-        Explanation("Measured", "A station or regional monitor recorded this value.") { StatusIcon(Freshness.Live) }
-        Explanation("Estimated", "A forecast model calculated this value.") { StatusIcon(Freshness.Model) }
-        Explanation("Delayed", "The rain gauge hasn’t sent its next update yet.") { StatusIcon(Freshness.Delayed) }
-        Explanation("Out of date", "The last reading may no longer reflect current conditions.") { StatusIcon(Freshness.Stale) }
+    InfoButton(stringResource(R.string.about_readings)) { show = true }
+    if (show) InfoSheet(stringResource(R.string.about_readings), { show = false }) {
+        Explanation(stringResource(R.string.legend_measured), stringResource(R.string.measured_note)) { StatusIcon(Freshness.Live) }
+        Explanation(stringResource(R.string.legend_estimated), stringResource(R.string.estimated_note)) { StatusIcon(Freshness.Model) }
+        Explanation(stringResource(R.string.legend_delayed), stringResource(R.string.delayed_note)) { StatusIcon(Freshness.Delayed) }
+        Explanation(stringResource(R.string.legend_stale), stringResource(R.string.stale_note)) { StatusIcon(Freshness.Stale) }
         val sources = readings.map { it.source }.filter { it.isNotBlank() }.distinct()
         if (sources.isNotEmpty()) {
             HorizontalDivider(color = Hair)
-            Text(androidx.compose.ui.res.stringResource(uk.sume.brolly.R.string.sheet_sources, sources.joinToString(" and ")),
+            Text(androidx.compose.ui.res.stringResource(uk.sume.brolly.R.string.sheet_sources, sources.joinToString(stringResource(R.string.source_separator))),
                 style = MaterialTheme.typography.labelLarge, color = Soft)
         }
     }
@@ -246,7 +248,7 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
     val next = limits.getOrNull(band+1)
     val fraction = if (next == null) .5f else ((value-limits[band])/(next-limits[band])).toFloat().coerceIn(0f,1f)
     var show by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Explain $title scale") { show = true }
+    Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.explain_scale, title)) { show = true }
         .padding(horizontal = 24.dp, vertical = 12.dp)
         .padding(end = if (hasChevrons) ChevronColumn else 0.dp)) {
         val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f ||
@@ -281,15 +283,15 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
             }
             ReadingSource(r, stale)
             BandTrack(tones, band, fraction, stale)
-            Text(if (uv) "Higher values mean stronger ultraviolet radiation." else
-                "Higher values mean more air pollution.", style = MaterialTheme.typography.bodyMedium, color = Soft)
+            Text(if (uv) stringResource(R.string.uv_higher) else
+                stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
         }
         HorizontalDivider(color = Hair)
         limits.forEachIndexed { i, low ->
             val high = limits.getOrNull(i+1)
             val range = when {
                 high == null -> "$low+"
-                uv -> "$low to under $high"
+                uv -> stringResource(R.string.uv_range, low, high)
                 else -> "$low–${high-1}"
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -338,12 +340,13 @@ private fun ReadingSource(r: Reading, stale: Boolean) {
     val ctx = LocalContext.current
     val now = rememberNow()
     val status = r.freshness(now)
-    val name = if (r.modelled) "Estimated" else r.station.removeSuffix(" Meteorological Station")
+    val name = if (r.modelled) stringResource(R.string.legend_estimated) else r.station.removeSuffix(" Meteorological Station")
+    val staleLabel = stringResource(R.string.legend_stale)
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.padding(top = 1.dp)) { StatusIcon(status, 14.dp) }
         Text(buildAnnotatedString {
             append(name)
-            if (stale) append(" · Out of date")
+            if (stale) append(" · " + staleLabel)
             append(" · ")
             val ageColor = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
             withStyle(SpanStyle(color = ageColor)) { append(r.ageLabel(ctx, now)) }
@@ -368,23 +371,31 @@ private fun ReadingNumber(value: String, stale: Boolean) {
 
 @Composable
 internal fun ReadingSummary(r: Reading, title: String, value: String, stale: Boolean,
-                            multi: Boolean, hasChevrons: Boolean, turn: Float, note: String?, modifier: Modifier) {
+                            multi: Boolean, hasChevrons: Boolean, turn: Float, note: String?, modifier: Modifier,
+                            bearing: Int?, direction: String?, directionSource: String?) {
     if (r.kind == "air" || r.kind == "uv") {
         IndexScale(r, stale, title, hasChevrons)
         return
     }
     Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        MetricIcon(r.kind)
+        if (bearing != null) WindCompass(bearing) else MetricIcon(r.kind)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
+                Text(if (direction == null) title else stringResource(R.string.wind_title, title, direction),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
                 if (!stacked) ReadingNumber(value, stale)
             }
             if (stacked) ReadingNumber(value, stale)
             ReadingSource(r, stale)
+            if (directionSource != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.padding(top = 1.dp)) { StatusIcon(Freshness.Model, 14.dp) }
+                    Text(directionSource, style = MaterialTheme.typography.labelMedium, color = Soft)
+                }
+            }
             if (note != null) Text(note, style = MaterialTheme.typography.labelMedium, color = Soft)
         }
         if (hasChevrons) Box(Modifier.width(ChevronColumn), contentAlignment = Alignment.CenterEnd) {

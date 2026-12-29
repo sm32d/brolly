@@ -176,6 +176,10 @@ class Repository(
             humidity = hum,
             windKmh = wind,
             windFromDeg = om.windFromDeg,
+            windDirectionTimeMs = om.windFromDeg?.let { om.observedAtMs },
+            sunTimes = om.sunTimes.ifEmpty { previous?.takeIf {
+                it.latitude == p.lat && it.longitude == p.lon
+            }?.sunTimes.orEmpty() },
             uv = om.uv,
             air = air,
             // a dry gauge outranks the model's "raining now": only a later forecast can still promise rain

@@ -17,10 +17,11 @@ HomeFeed (HorizontalPager)
   │     ├── Search field + local saved matches + Open-Meteo results
   │     └── Settings button → SettingsScreen (animated overlay over dimmed current sky)
   └── Page 1..N: PlacePage (vertical LazyColumn + PullToRefreshBox per place)
-        ├── Hero viewport (temperature, sky word, headline, chips, source summary, hint links, page dots, Offline/Loading status)
+        ├── Hero viewport (temperature, sky word, HomeForecast advice and Regional/Hourly switch, chips, source summary, hint links, page dots, Offline/Loading status)
         └── Details (LazyListScope.details)
-              ├── HomeForecast (umbrella/snow advice + Regional NEA / Hourly Open-Meteo toggle strip)
+              ├── Place headline and share action
               ├── Daily forecast rows with proportional TemperatureTrack bars + RangeHelp InfoSheet
+              ├── Daylight today (Open-Meteo sunrise and sunset in local time, daylight arc and countdown)
               └── Grouped station readings (tap to expand/pin station, Air/UV IndexScale + InfoSheet, ReadingsInfo modal)
 ```
 
@@ -33,7 +34,7 @@ HomeFeed (HorizontalPager)
 Defined in `app/src/main/java/uk/sume/brolly/ui/Theme.kt` (design intent in `DESIGN.md`):
 
 - **Colors:** Core tokens in `Theme.kt`: `Coral` (`#FF5A36`) for pressable actions and focused search borders, `Ink` (`#0B1230`) window backdrop, `Sheet` (`#121833`) surface, and `OnScene` (`#FFFFFF`) / `OnSceneSoft` (`#E6EBF5`) text on the sky. Data colors live alongside their components: `RainBlue` (`#9CC7FF`) in `Sheets.kt`, and the five PSI/UV index band tones (`#80DBA1`, `#FFD783`, `#FFA371`, `#FF8089`, `#C6A0FA`) and the sixth US AQI tone (`#DA90AE` for hazardous) plus delayed amber (`#FFBD65`) in `ReadingComponents.kt`.
-- **Typography:** System sans-serif (`FontFamily.SansSerif`). `displayLarge` (92sp Light, no `tnum`) is used for the hero temperature; all other styles enable tabular figures (`tnum`) so live updates and columns do not jitter.
+- **Typography:** The hero temperature uses bundled Space Grotesk Light at 92sp. Other styles use system sans-serif with tabular figures (`tnum`) so live updates and columns do not jitter.
 - **Accessibility:**
   - Freshness is represented by shape as well as tint: `FreshnessLine` (solid / dashed / short half-height vertical stroke in `Glyphs.kt`) and `StatusIcon` (filled-dot circle / dashed circle / clock hands / horizontal bar circle in `ReadingComponents.kt`).
   - Large font scales (`fontScale > 1.25f`) stack metric numbers under their labels in `ReadingSummary` and `IndexScale`.
@@ -52,7 +53,7 @@ Painted back-to-front on a Compose `Canvas` scaled by `d = size.width / 390f`, w
    - `Rain` / `Thunder`: 70–260 wind-slanted streaks scaled by `rainMmH` plus 14 expanding ground ripples.
    - `Drizzle`: lighter streaks (`heavy = false`, fixed `0.18f` intensity in `drawRain`, no ripples; the `0.4f` `mmH` argument passed from `SkyScene` is ignored).
    - `Snow`: 90 drifting flakes with horizontal sine sway.
-6. **Lightning:** On `Thunder`, a 7.5 s cycle triggers a two-pulse sky flash and jagged polyline bolt.
+6. **Lightning:** On `Thunder`, a 7.5 s cycle triggers a two-pulse sky flash and jagged polyline bolt. Calm and reduced motion suppress both.
 7. **Haze veil:** Warm gold overlay (`#D9B77A`, alpha `(hazeLevel * 0.38f).coerceAtMost(0.5f)`) driven by `hazeFromAir(value)` = `clamp((value - 55) / 120, 0, 1)`.
 8. **Skyline & ground:** `skyline.draw(this, Frame(...))` anchored at `horizon = min(h * 0.60f, horizonLimit())`.
 9. **Reading scrim:** Vertical dark gradient (`#05060F`, `0%` at `0.30` → `50%` at `0.62` → `82%` at bottom) so white text stays legible over any sky.
@@ -66,6 +67,10 @@ Every skyline is drawn procedurally using the `Pen` coordinate helper (origin at
 - **Global cities (16):** Singapore Bay (`MarinaBay`), Tokyo, London, New York, Paris, Sydney, Amritsar, Delhi, Mumbai, Dubai, Hong Kong, Kuala Lumpur, Shanghai, Istanbul, San Francisco, Toronto.
 - **Singapore towns (7):** `singapore-jurong` (Chinese Garden), `singapore-changi` (Changi), `singapore-bishan` (Sky Habitat), `singapore-kallang` (National Stadium), `singapore-sentosa` (Sentosa), `singapore-punggol` (Punggol), `singapore-toa-payoh` (Dragon Playground).
 - **Fallbacks:** Anywhere else inside Singapore (`lat 1.15..1.50`, `lon 103.55..104.10`) renders `SingaporeHeartland`; bare `"Singapore"` search results (excluding `here`) resolve to `SingaporeBay`; everywhere else worldwide renders `Generic`.
+
+## Daylight and wind (`ForecastGraphics.kt`)
+
+The daylight arc uses elapsed time between local sunrise and sunset. At night the moon is decorative and the countdown uses the next available sunrise. The 24dp wind needle points downwind. “From” names the origin. The speed may come from a pinned station, so the direction estimate carries its own source and age.
 
 ## Custom glyphs (`Glyphs.kt`)
 

@@ -40,8 +40,8 @@ Common Gradle commands:
 # Run Android lint on the debug variant
 ./gradlew :app:lintDebug
 
-# Run instrumented regression tests (requires connected device or emulator)
-./gradlew :app:connectedDebugAndroidTest
+# Use the disposable emulator serial from adb devices. Test cleanup uninstalls Brolly.
+ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest
 ```
 
 On Windows PowerShell, use `.\gradlew.bat` in place of `./gradlew`.
@@ -58,7 +58,7 @@ All current automated tests live in `app/src/androidTest/java/uk/sume/brolly/` a
 Run a single test class:
 
 ```bash
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.sume.brolly.WeatherTest
+ANDROID_SERIAL=emulator-5554 ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=uk.sume.brolly.WeatherTest
 ```
 
 ## Debugging scenes

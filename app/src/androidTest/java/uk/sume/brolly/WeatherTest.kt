@@ -3,6 +3,8 @@ package uk.sume.brolly
 import androidx.test.platform.app.InstrumentationRegistry
 import uk.sume.brolly.data.*
 import uk.sume.brolly.ui.headline
+import uk.sume.brolly.ui.windSector
+import uk.sume.brolly.ui.todaySunTimes
 import uk.sume.brolly.ui.airLabel
 import uk.sume.brolly.ui.airBandTone
 import uk.sume.brolly.ui.homeHours
@@ -49,6 +51,31 @@ class WeatherTest {
             "current": {"time":3600,"temperature_2m":2,"weather_code":73,"precipitation":1$interval},
             "hourly":{"time":[0,3600,7200,10800],"temperature_2m":[0,1,2,3]},
             "minutely_15":{"time":[2700,3600,4500],"precipitation":[1,1,0]}}""", now)
+
+    @Test fun solarEventsStayOnThePlacesLocalDayWithoutTemperatureRows() {
+        val forecast = OpenMeteo.parse(
+            """{"timezone":"Asia/Singapore","current":{"temperature_2m":28},
+                "hourly":{"time":[]},"daily":{"time":[1704038400,1704124800],
+                "sunrise":[1704063600,null],"sunset":[1704106800,0]}}""", now)
+        val day = SunTimes("2024-01-01", 1704063600000L, 1704106800000L)
+        assertEquals(day, forecast.sunTimes.first())
+        val local = weather.copy(zone = forecast.zone, sunTimes = forecast.sunTimes)
+        assertNull(local.todaySunTimes(1704038399999L))
+        assertEquals(day, local.todaySunTimes(1704038400000L))
+        assertNull(local.todaySunTimes(1704124800000L))
+        assertNull(forecast.sunTimes.last().riseMs)
+        assertNull(forecast.sunTimes.last().setMs)
+        assertTrue(sample("").sunTimes.isEmpty())
+    }
+
+    @Test fun windUsesEightCompassSectorsAndWrapsAtNorth() {
+        assertEquals((0..7).toList(), (0 until 360 step 45).map(::windSector))
+        assertEquals(0, windSector(22))
+        assertEquals(1, windSector(23))
+        assertEquals(7, windSector(337))
+        assertEquals(0, windSector(338))
+        assertEquals(0, windSector(360))
+    }
 
     @Test fun ratesAndSnow() {
         assertEquals(4.0, sample(",\"interval\":900").rainMmH, 0.001)

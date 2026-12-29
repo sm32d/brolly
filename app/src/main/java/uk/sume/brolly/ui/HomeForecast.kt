@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -60,6 +62,13 @@ internal fun OutlookPeriod.label(now: Long): Int {
     }
 }
 
+internal fun shortPeriod(label: Int) = when (label) {
+    R.string.outlook_morning, R.string.outlook_tomorrow_morning -> R.string.period_morning
+    R.string.outlook_afternoon, R.string.outlook_tomorrow_afternoon -> R.string.period_afternoon
+    R.string.outlook_tomorrow_night -> R.string.period_night
+    else -> label
+}
+
 internal fun OutlookPeriod.daylight(now: Long): Boolean = when {
     text.contains("(Night)", ignoreCase = true) -> false
     text.contains("(Day)", ignoreCase = true) -> true
@@ -84,7 +93,7 @@ private fun RegionalStrip(periods: List<OutlookPeriod>, now: Long) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                val name = stringResource(label).removePrefix("This ").replaceFirstChar { it.uppercase() }
+                val name = stringResource(if (period.startsTomorrow(now)) label else shortPeriod(label))
                 Text(name, style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium),
                     color = if (active) OnScene else Soft, textAlign = TextAlign.Center)
@@ -104,7 +113,7 @@ private fun ForecastToggle(hourly: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.selectableGroup().clip(CircleShape).background(OnScene.copy(alpha = .07f)).padding(3.dp)) {
         for (isHour in listOf(false, true)) {
             val selected = hourly == isHour
-            Text(if (isHour) "Hourly" else "Regional",
+            Text(if (isHour) stringResource(R.string.forecast_hourly) else stringResource(R.string.forecast_regional),
                 Modifier.clip(CircleShape).background(OnScene.copy(alpha = if (selected) .24f else 0f))
                     .selectable(selected, role = Role.Tab) { onChange(isHour) }
                     .padding(horizontal = 13.dp, vertical = 13.dp),
@@ -141,13 +150,18 @@ private fun HourlyStrip(hours: List<HourPoint>, zone: String?, saved: Boolean) {
                 },
         ) {
             itemsIndexed(hours, key = { index, h -> if (!saved && index == 0) -1L else h.timeMs }) { index, hour ->
+                val time = if (!saved && index == 0) stringResource(R.string.sheet_now) else clock(ctx, zone, hour.timeMs)
+                val chance = hour.rainChance?.let { stringResource(R.string.precip_chance, it) }
+                    ?: stringResource(R.string.chance_unknown)
+                val description = stringResource(R.string.hour_description, time, stringResource(skyWordRes(hour.sky)),
+                    Fmt.tempInt(hour.tempC), chance)
                 Column(
-                    Modifier.width(width).clip(RoundedCornerShape(16.dp))
+                    Modifier.clearAndSetSemantics { contentDescription = description }.width(width).clip(RoundedCornerShape(16.dp))
                         .background(if (!saved && index == 0) OnScene.copy(alpha = .08f) else Color.Transparent)
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (!saved && index == 0) stringResource(R.string.sheet_now) else clock(ctx, zone, hour.timeMs),
+                    Text(time,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (!saved && index == 0) FontWeight.Bold else FontWeight.Medium),
                         color = if (!saved && index == 0) OnScene else Soft)
@@ -160,7 +174,7 @@ private fun HourlyStrip(hours: List<HourPoint>, zone: String?, saved: Boolean) {
     }
 }
 
-private fun clock(c: Context, zone: String?, time: Long) =
+internal fun clock(c: Context, zone: String?, time: Long) =
     android.text.format.DateFormat.getTimeFormat(c).apply {
         timeZone = TimeZone.getTimeZone(zone ?: "UTC")
     }.format(Date(time))
@@ -177,43 +191,48 @@ internal fun advice(c: Context, w: PlaceWeather, now: Long, periods: List<Outloo
     if (now - w.fetchedAtMs >= 3_600_000L) return null
     val rain = w.readings.firstOrNull { it.kind == "rain" }
     if (w.active("rain", now) && w.rainMmH >= .1 && w.sky == Sky.Snow) {
-        return "Snowing now" to if (rain?.modelled == true) "Snow forecast now." else "Snow is falling now."
+        return c.getString(R.string.snow_now) to if (rain?.modelled == true) c.getString(R.string.snow_model) else c.getString(R.string.snow_falling)
     }
     if (w.active("rain", now) && w.rainMmH >= .1) {
         val detail = if (rain?.freshness(now) == Freshness.Delayed)
             c.getString(R.string.rain_observed, ageText(c, rain.ageMinutes(now)))
-        else if (rain?.modelled == true) "Rain forecast now." else "Raining now."
-        return "Take a brolly" to detail
+        else if (rain?.modelled == true) c.getString(R.string.rain_model) else c.getString(R.string.rain_falling)
+        return c.getString(R.string.take_brolly) to detail
     }
     if (periods.isNotEmpty() && w.hasFreshNowcast(now)) {
         val local = w.nowcastText
-        if (local != null && Singapore.isWet(local)) return "Take a brolly" to
-            local.substringBefore(" (") + " possible until " + clock(c, "Asia/Singapore", w.nowcastEnd) + "."
+        if (local != null && Singapore.isWet(local)) return c.getString(R.string.take_brolly) to
+            c.getString(R.string.nowcast_window, local.substringBefore(" ("), clock(c, "Asia/Singapore", w.nowcastEnd))
         val wet = periods.firstOrNull { it.wet }
-        if (wet != null) return (if (wet.startMs > now) "Pack a brolly for later" else "Take a brolly") to
-            wet.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() } + " " + c.getString(wet.label(now)).lowercase() + "."
-        return "No brolly needed for now" to "No rain in the regional outlook."
+        if (wet != null) return (if (wet.startMs > now) c.getString(R.string.pack_brolly) else c.getString(R.string.take_brolly)) to
+            c.getString(R.string.regional_summary, wet.text.substringBefore(" (").lowercase().replaceFirstChar { it.uppercase() }, c.getString(wet.label(now)).lowercase())
+        return c.getString(R.string.no_brolly) to c.getString(R.string.regional_dry)
     }
     if (hours.isEmpty())
-        return "Forecast unavailable" to "Last update " + ageText(c, ((now - w.fetchedAtMs) / 60000).toInt()) + "."
+        return c.getString(R.string.forecast_unavailable) to c.getString(R.string.last_update, ageText(c, ((now - w.fetchedAtMs) / 60000).toInt()))
     // Prefer the first likely shower over a lower-risk hour earlier in the day.
     val likely = hours.firstOrNull { (it.rainChance ?: 0) >= 60 || (it.rainChance == null && it.rainMm >= .2) }
     val wet = likely ?: hours.firstOrNull { (it.rainChance ?: 0) >= 30 }
     if (wet != null) {
-        val whenText = if (wet.timeMs == now) "this hour" else "around " + clock(c, w.zone, wet.timeMs)
-        val kind = if (wet.sky == Sky.Snow) "Snow" else "Rain"
+        val snow = wet.sky == Sky.Snow
         val title = when {
-            wet.sky == Sky.Snow && likely != null -> "Snow on the way"
-            wet.sky == Sky.Snow -> "Snow possible"
-            likely != null -> "Take a brolly"
-            else -> "Consider a brolly"
+            wet.sky == Sky.Snow && likely != null -> c.getString(R.string.snow_coming)
+            wet.sky == Sky.Snow -> c.getString(R.string.snow_possible)
+            likely != null -> c.getString(R.string.take_brolly)
+            else -> c.getString(R.string.consider_brolly)
         }
-        return title to
-            kind + (if (likely != null) " likely " else " possible ") + whenText + "."
+        val current = wet.timeMs == now
+        val detail = when {
+            snow && likely != null -> if (current) R.string.snow_likely_hour else R.string.snow_likely_around
+            snow -> if (current) R.string.snow_possible_hour else R.string.snow_possible_around
+            likely != null -> if (current) R.string.rain_likely_hour else R.string.rain_likely_around
+            else -> if (current) R.string.rain_possible_hour else R.string.rain_possible_around
+        }
+        return title to if (current) c.getString(detail) else c.getString(detail, clock(c, w.zone, wet.timeMs))
     }
     if (hours.size < 6 || hours.any { it.rainChance == null })
-        return "Rain chances unavailable" to "Check the latest forecast."
-    return "No brolly needed for now" to "Low chance of rain over the next 6 hours."
+        return c.getString(R.string.chances_unavailable) to c.getString(R.string.check_latest)
+    return c.getString(R.string.no_brolly) to c.getString(R.string.low_chance)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -236,19 +255,20 @@ internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastR
             GlyphIcon(Glyph.Umbrella, RainBlue, Modifier.padding(end = 12.dp), 36.dp)
             Column {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = OnScene)
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = RainBlue)
+                Text(detail, style = MaterialTheme.typography.bodyMedium.copy(
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), color = RainBlue)
             }
         }
         if (periods.isEmpty() && hours.isEmpty()) return@Column
         Row(Modifier.padding(top = if (saved) 16.dp else 0.dp, bottom = 12.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.Center) {
                 val heading = when {
-                    !hourly -> if (periods.any { it.startsTomorrow(now) }) "Outlook" else "Today"
-                    saved -> "Upcoming hours"
-                    hours.size == 24 && periods.isNotEmpty() -> "24 hours"
+                    !hourly -> if (periods.any { it.startsTomorrow(now) }) stringResource(R.string.forecast_outlook) else stringResource(R.string.forecast_today)
+                    saved -> stringResource(R.string.upcoming_hours)
+                    hours.size == 24 && periods.isNotEmpty() -> stringResource(R.string.hours_24)
                     hours.size == 24 -> stringResource(R.string.sheet_next_24)
-                    hours.size == 1 -> "This hour"
-                    else -> "Next ${hours.size} hours"
+                    hours.size == 1 -> stringResource(R.string.current_hour)
+                    else -> stringResource(R.string.next_hours, hours.size)
                 }
                 Text(heading, Modifier.alignByBaseline(), style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold, fontSize = 18.sp), color = OnScene)
@@ -259,6 +279,10 @@ internal fun HomeForecast(w: PlaceWeather, now: Long, forecastRequest: ForecastR
                 ForecastToggle(hourly) { preferHourly = it }
             }
         }
-        if (hourly) HourlyStrip(hours, w.zone, saved) else RegionalStrip(periods, now)
+        if (hourly) {
+            HourlyStrip(hours, w.zone, saved)
+            Text(stringResource(if (hours.any { it.sky == Sky.Snow }) R.string.hourly_precip else R.string.hourly_chance),
+                Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = RainBlue)
+        } else RegionalStrip(periods, now)
     }
 }

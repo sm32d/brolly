@@ -133,7 +133,7 @@ fun SkyScene(
                 Sky.Snow -> drawSnow(t, shift)
                 else -> {}
             }
-            if (sky == Sky.Thunder) drawLightning(t)
+            if (sky == Sky.Thunder && !reduced) drawLightning(t)
             if (hazeLevel > 0.02f) drawRect(Color(0xFFD9B77A).copy(alpha = (hazeLevel * 0.38f).coerceAtMost(0.5f)))
         }
         // The horizon sits above the place name so landmarks read in the open sky; below it the city is solid ground

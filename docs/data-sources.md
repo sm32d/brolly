@@ -18,7 +18,7 @@ Brolly merges a global forecast baseline (**Open-Meteo**) with optional country 
   - `current`: `temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index`
   - `hourly`: `temperature_2m,precipitation_probability,precipitation,weather_code,is_day`
   - `minutely_15`: `precipitation,weather_code` with `forecast_minutely_15=8`
-  - `daily`: `weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` with `forecast_days=7`
+  - `daily`: `weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset` with `forecast_days=7`. Solar times are cached separately so today's local events remain available alongside the NEA outlook.
   - `timezone=auto&timeformat=unixtime`
 - **Air quality:** `https://air-quality-api.open-meteo.com/v1/air-quality` requesting `current=us_aqi&timeformat=unixtime`.
 - **Geocoding:** `https://geocoding-api.open-meteo.com/v1/search?name=<query>&count=8&language=en`.

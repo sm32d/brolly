@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 val here by vm.here.collectAsStateWithLifecycle()
                 val places = saved.map { p ->
                     if (p.id == Locator.HERE_ID && here in listOf(HereStatus.LocationOff, HereStatus.Unavailable, HereStatus.Locating))
-                        p.copy(region = "Last known location") else p
+                        p.copy(region = getString(R.string.last_location)) else p
                 }
                 // After a tap on "Use my location", land on it once it has arrived; give up if it never will.
                 var awaitingHere by remember { mutableStateOf(false) }

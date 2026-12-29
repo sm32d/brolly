@@ -7,7 +7,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import uk.sume.brolly.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,8 +41,13 @@ private const val TNUM = "tnum"
 private fun style(size: Float, weight: FontWeight, line: Float, tracking: Float = 0f, tnum: Boolean = true) =
     TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking.sp, fontFeatureSettings = if (tnum) TNUM else null)
 
+private val heroFont = FontFamily(
+    Font(R.font.space_grotesk, weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(FontVariation.weight(300))),
+)
+
 private val type = Typography(
-    displayLarge = style(92f, FontWeight.Light, 92f, -2f, tnum = false),
+    displayLarge = style(92f, FontWeight.Light, 92f, -2f, tnum = false).copy(fontFamily = heroFont),
     headlineMedium = style(26f, FontWeight.Bold, 32f),
     titleLarge = style(21f, FontWeight.Bold, 27f),
     titleMedium = style(17f, FontWeight.SemiBold, 23f),

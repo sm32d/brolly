@@ -33,9 +33,9 @@ Guiding principles (unchanged):
 
 Data the app already fetches (or can fetch with one parameter) that users expect:
 
-- **Wind direction on screen.** Wind bearing is already fetched and stored but
-  never shown; add it to the wind chip with a direction glyph.
-- **Sunrise and sunset** in the daily view.
+- **Wind direction** in Readings only. Show where the wind comes from, an arrow
+  pointing where it blows, and the source of the direction estimate.
+- **Today's sunrise and sunset** in the daily forecast, in the place's local time.
 - **String externalization.** Move all remaining hard-coded UI strings to
   `strings.xml`, bundling the Space Grotesk face (SIL OFL 1.1) for the hero
   numeral, and switching lightning flashes fully off under Calm/reduced motion.

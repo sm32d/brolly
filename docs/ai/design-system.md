@@ -25,4 +25,4 @@ Status: confirmed
 - Draw new icons in `Glyphs.kt` and new sky/landmark layers on Compose `Canvas` rather than adding stock icon dependencies or raster assets.
 - Gate animations and sky motion on `rememberReducedMotion()`.
 - Put all user-visible strings (including the `HomeViewModel` refresh-cooldown toast) in `app/src/main/res/values/strings.xml` and format measurements only via `Fmt` in `app/src/main/java/uk/sume/brolly/ui/Units.kt`.
-- Approved follow-ups (not yet implemented in code): bundle **Space Grotesk** (SIL OFL 1.1) for the `92sp` hero numeral, disable lightning flashes completely under `MotionMode.Calm` / reduced motion, and extract remaining hardcoded Kotlin UI strings into `strings.xml` before Simplified Chinese localization.
+- Use bundled **Space Grotesk Light** (SIL OFL 1.1) for the `92sp` hero numeral. Skip lightning entirely under Calm or reduced motion. Keep UI copy in Android string resources.

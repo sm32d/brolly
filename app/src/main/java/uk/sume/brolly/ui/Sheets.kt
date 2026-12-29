@@ -94,6 +94,13 @@ fun rememberNow(): Long {
     return now
 }
 
+private fun Freshness.labelRes() = when (this) {
+    Freshness.Live -> R.string.legend_measured
+    Freshness.Model -> R.string.legend_estimated
+    Freshness.Delayed -> R.string.legend_delayed
+    Freshness.Stale -> R.string.legend_stale
+}
+
 private val HERO_KINDS = setOf("temp", "rain", "air", "uv")
 
 /**
@@ -139,24 +146,30 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
         val off = java.time.ZoneOffset.ofTotalSeconds(d.offsetS)
         java.time.Instant.ofEpochMilli(d.dayStartMs).atOffset(off).toLocalDate() > java.time.Instant.now().atOffset(off).toLocalDate()
     }.take(6)
-    if (upcoming.isNotEmpty()) item(key = "d-days") {
+    if (upcoming.isNotEmpty() || weather.sunTimes.isNotEmpty()) item(key = "d-days") {
+        val now = rememberNow()
+        val sun = weather.todaySunTimes(now)
+        if (upcoming.isEmpty() && sun == null) return@item
         Column(Modifier.fillMaxWidth().padding(top = 36.dp)) {
-            val rangeMin = upcoming.minOf { it.lowC }
-            val rangeMax = upcoming.maxOf { it.highC }
-            var explain by remember(place.id) { mutableStateOf(false) }
-            SectionTitle(stringResource(R.string.daily_forecast), if (weather.neaDays) "NEA" else "Open-Meteo") {
-                InfoButton("Explain temperature ranges") { explain = true }
+            if (upcoming.isNotEmpty()) {
+                var explain by remember(place.id) { mutableStateOf(false) }
+                SectionTitle(stringResource(R.string.daily_forecast), if (weather.neaDays) "NEA" else "Open-Meteo") {
+                    InfoButton(stringResource(R.string.explain_range)) { explain = true }
+                }
+                val rangeMin = upcoming.minOf { it.lowC }
+                val rangeMax = upcoming.maxOf { it.highC }
+                if (explain) RangeHelp(upcoming, rangeMin, rangeMax) { explain = false }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.End) {
+                    Text(stringResource(R.string.range_low), Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        style = MaterialTheme.typography.labelMedium, color = Soft)
+                    Spacer(Modifier.width(68.dp))
+                    Text(stringResource(R.string.range_high), Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        style = MaterialTheme.typography.labelMedium, color = Soft)
+                }
+                upcoming.forEach { d -> DayRow(d, rangeMin, rangeMax) }
             }
-            if (explain) RangeHelp(upcoming, rangeMin, rangeMax) { explain = false }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.End) {
-                Text("Low", Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    style = MaterialTheme.typography.labelMedium, color = Soft)
-                Spacer(Modifier.width(68.dp))
-                Text("High", Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    style = MaterialTheme.typography.labelMedium, color = Soft)
-            }
-            upcoming.forEach { d -> DayRow(d, rangeMin, rangeMax) }
+            if (sun != null) Daylight(weather, sun, now)
         }
     }
     item(key = "d-readings") {
@@ -172,11 +185,12 @@ fun LazyListScope.details(place: Place, weather: PlaceWeather, onShare: () -> Un
         val first = index == 0 || local != (order(kinds[index - 1]) < 4)
         item(key = "g-$kind") {
             Column {
-                if (first) Text(if (local) "Local conditions" else "Air & sun",
+                if (first) Text(if (local) stringResource(R.string.local_conditions) else stringResource(R.string.air_sun),
                     Modifier.padding(start = 24.dp, top = 14.dp, bottom = 10.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleSmall, color = Soft)
                 HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin, highlight, hasChevrons)
+                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin, highlight, hasChevrons,
+                    if (kind == "wind") weather else null)
             }
         }
     }
@@ -202,6 +216,14 @@ private fun kindRes(kind: String) = when (kind) {
     "uv" -> R.string.kind_uv
     else -> R.string.kind_air
 }
+
+internal fun PlaceWeather.todaySunTimes(now: Long): uk.sume.brolly.data.SunTimes? {
+    val local = zone?.let { java.time.ZoneId.of(it) } ?: return null
+    val date = java.time.Instant.ofEpochMilli(now).atZone(local).toLocalDate().toString()
+    return sunTimes.firstOrNull { it.date == date && (it.riseMs != null || it.setMs != null) }
+}
+
+internal fun windSector(degrees: Int): Int = ((degrees + 22) / 45) % 8
 
 @Composable
 private fun DayRow(d: DayPoint, rangeMin: Double, rangeMax: Double) {
@@ -247,18 +269,18 @@ private fun SectionTitle(text: String, source: String? = null, help: @Composable
     }
 }
 
-private fun distText(km: Double) = when {
-    km < 1 -> "${(km * 1000 / 50).roundToInt() * 50} m"
-    km < 10 -> "%.1f km".format(km)
-    else -> "%.0f km".format(km)
+private fun distText(ctx: android.content.Context, km: Double) = when {
+    km < 1 -> ctx.getString(R.string.distance_m, (km * 1000 / 50).roundToInt() * 50)
+    km < 10 -> ctx.getString(R.string.distance_km, "%.1f".format(km))
+    else -> ctx.getString(R.string.distance_km, "%.0f".format(km))
 }
 
 private fun readingValue(ctx: android.content.Context, r: Reading): String = when (r.kind) {
     "temp" -> Fmt.tempOne(r.value)
     "uv" -> "%.1f · %s".format(r.value, uvLabel(ctx, uvBand(r.value)))
     "air" -> "${r.value.roundToInt()} · ${airLabel(ctx, AirQuality(r.value.roundToInt(), r.unit, r.source, r.observedAtMs).band())}"
-    "rain" -> Fmt.rain(r.value)
-    "wind" -> Fmt.wind(r.value)
+    "rain" -> Fmt.rain(ctx, r.value)
+    "wind" -> Fmt.wind(ctx, r.value)
     else -> if (r.unit == "%") "${r.value.roundToInt()}%" else "${r.value.roundToInt()} ${r.unit}"
 }
 
@@ -299,7 +321,7 @@ private fun ValueText(r: Reading, value: String) {
  * a tap opens them with distance and age. The station behind the hero's number is tagged "Shown above".
  */
 @Composable
-private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pinned: String?, onPin: (String, String) -> Unit, highlight: String?, hasChevrons: Boolean) {
+private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pinned: String?, onPin: (String, String) -> Unit, highlight: String?, hasChevrons: Boolean, wind: PlaceWeather?) {
     val ctx = LocalContext.current
     val now = rememberNow()
     var open by androidx.compose.runtime.saveable.rememberSaveable(placeId, kind) { mutableStateOf(false) }
@@ -307,16 +329,28 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     val multi = rows.size > 1
     val heroKind = kind in HERO_KINDS
     val label = when {
-        primary.unit == "PSI" -> "24-hour PSI"
-        kind == "air" -> "US AQI"
+        primary.unit == "PSI" -> stringResource(R.string.psi_daily)
+        kind == "air" -> stringResource(R.string.us_aqi)
         else -> stringResource(kindRes(kind))
     }
+    val bearing = wind?.windFromDeg?.takeIf {
+        it in 0..360 && primary.value > 0 && wind.active("wind", now) &&
+            wind.windDirectionTimeMs?.let { time -> now - time in 0 until 3_600_000L } == true
+    }
+    val direction = bearing?.let {
+        stringResource(R.string.wind_origin, androidx.compose.ui.res.stringArrayResource(R.array.wind_origins)[windSector(it)])
+    }
+    val directionSource = if (bearing != null) {
+        val age = ageText(ctx, ((now - requireNotNull(wind.windDirectionTimeMs)) / 60_000).toInt())
+        stringResource(R.string.wind_estimate, age)
+    } else null
     val value = readingValue(ctx, primary)
     val f = primary.freshness(now)
+    val status = stringResource(f.labelRes())
     val shown = stringResource(R.string.shown_above)
     val hourly = stringResource(R.string.updates_hourly)
     val sub = buildString {
-        append(primary.station)
+        append(if (primary.modelled) primary.source else primary.station)
         if (primary.cadenceMin >= 60 && !primary.modelled) { append(" · "); append(hourly) }
         append(" · "); append(primary.ageLabel(ctx, now).replace(' ', '\u00a0'))
     }
@@ -349,12 +383,13 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester).background(if (highlight == kind) Coral.copy(alpha = 0.16f) else Color.Transparent)) {
         ReadingSummary(primary, label, value, f == Freshness.Stale, multi, hasChevrons, turn,
             when {
-                pinLost -> "Preferred station unavailable"
+                pinLost -> stringResource(R.string.pin_unavailable)
                 picked -> yourPick
                 else -> null
             },
             Modifier.then(if (multi) Modifier.clickable(onClickLabel = toggleLabel) { open = !open; requested = open } else Modifier)
-                .semantics(mergeDescendants = true) { contentDescription = "$label $value, $sub, ${f.name}" }
+                .semantics(mergeDescendants = true) { contentDescription = listOfNotNull("$label $value, $sub, $status", direction, directionSource).joinToString(", ") },
+            bearing, direction, directionSource,
         )
         androidx.compose.animation.AnimatedVisibility(
             visibleState = expanded,
@@ -399,13 +434,14 @@ private fun StationRow(ctx: android.content.Context, r: Reading, now: Long, tag:
     val useLabel = stringResource(R.string.pin_action)
     val tagged = tag != null
     val f = r.freshness(now)
-    val where = r.distanceKm?.let { distText(it) } ?: r.source
+    val status = stringResource(f.labelRes())
+    val where = r.distanceKm?.let { distText(ctx, it) } ?: r.source
     val sub = "$where · ${r.ageLabel(ctx, now)}"
     val value = readingValue(ctx, r)
     Row(
         Modifier.fillMaxWidth()
             .then(if (onPick != null) Modifier.clickable(onClickLabel = useLabel, onClick = onPick) else Modifier)
-            .semantics(mergeDescendants = true) { contentDescription = "${r.station}, $value, $sub${if (tag != null) ", $tag" else ""}, ${f.name}" }
+            .semantics(mergeDescendants = true) { contentDescription = "${r.station}, $value, $sub${if (tag != null) ", $tag" else ""}, $status" }
             .padding(start = 44.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -778,7 +814,7 @@ private fun SavedRow(
                 ) { GlyphIcon(Glyph.Grip, Soft, size = 24.dp) } else Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.name, style = MaterialTheme.typography.titleLarge, color = OnScene, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere && p.region != "Last known location" }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
+                    val sub = listOfNotNull(stringResource(R.string.here_label).takeIf { isHere && p.region != stringResource(R.string.last_location) }, p.region, p.country).filter { it.isNotBlank() }.joinToString(", ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = Soft, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     val rowNow = rememberNow()
                     w?.air?.takeIf { it.value > 100 && w.active("air", rowNow) }?.let {

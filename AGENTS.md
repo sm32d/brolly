@@ -5,7 +5,7 @@ Native Android weather and air-quality app where each saved place is a full-scre
 ## Commands (use `.\gradlew.bat` on Windows)
 - Build debug APK: `./gradlew :app:assembleDebug`
 - Install debug APK: `./gradlew :app:installDebug`
-- Run Android tests (device/emulator required): `./gradlew :app:connectedDebugAndroidTest`
+- Run Android tests on a disposable emulator only. Gradle uninstalls the app and deletes its data during cleanup. Check `adb devices` and target the emulator explicitly, e.g. in PowerShell `$env:ANDROID_SERIAL='emulator-5554'; .\gradlew.bat :app:connectedDebugAndroidTest`. Use a separate shell for phone installation.
 - Lint debug build: `./gradlew :app:lintDebug`
 - Force a sky scene (debug builds only): `adb shell am start -n uk.sume.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
 

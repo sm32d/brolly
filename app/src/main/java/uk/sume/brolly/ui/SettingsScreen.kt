@@ -138,12 +138,13 @@ fun SettingsScreen(
                         val temp = backdrop?.freshSample("temp", now)?.takeIf { placeName != null }
                         val c = temp?.value
                         val tempBoth = if (c == null) null else {
-                            val cs = "${c.roundToInt()}°C"; val fs = "${(c * 9.0 / 5.0 + 32.0).roundToInt()}°F"
+                            val cs = "${c.roundToInt()}" + stringResource(R.string.unit_c)
+                            val fs = "${Fmt.temp(c, TempUnit.F).roundToInt()}" + stringResource(R.string.unit_f)
                             if (prefs.temp == TempUnit.F) "$fs · $cs" else "$cs · $fs"
                         }
                         Setting(
                             stringResource(R.string.settings_temperature),
-                            listOf(TempUnit.C to "°C", TempUnit.F to "°F"), prefs.temp,
+                            listOf(TempUnit.C to stringResource(R.string.unit_c), TempUnit.F to stringResource(R.string.unit_f)), prefs.temp,
                             sample = if (temp != null && tempBoth != null) stringResource(R.string.settings_sample_live, placeName.orEmpty(), ageText(ctx, temp.ageMinutes(now)), tempBoth)
                             else stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_temp_value)),
                         ) { v -> UserSettings.update { it.copy(temp = v) } }
@@ -152,7 +153,7 @@ fun SettingsScreen(
                         // Rain is usually 0 when you open settings, so a live reading would teach nothing: a steady shower instead.
                         Setting(
                             stringResource(R.string.settings_rain),
-                            listOf(RainUnit.MmH to "mm/h", RainUnit.InH to "in/h"), prefs.rain,
+                            RainUnit.entries.map { it to stringResource(Fmt.rainUnit(it)) }, prefs.rain,
                             sample = stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_rain_value)),
                         ) { v -> UserSettings.update { it.copy(rain = v) } }
                     }
@@ -161,17 +162,13 @@ fun SettingsScreen(
                         val kmh = wind?.value
                         val order = listOf(prefs.wind) + WindUnit.entries.filter { it != prefs.wind }
                         val windAll = if (kmh == null) null else order.joinToString(" · ") {
-                            when (it) {
-                                WindUnit.Kmh -> "${kmh.roundToInt()} km/h"
-                                WindUnit.Mph -> "${(kmh * 0.621371).roundToInt()} mph"
-                                WindUnit.Ms -> "${(kmh / 3.6).roundToInt()} m/s"
-                            }
+                            Fmt.wind(ctx, kmh, it)
                         }
                         Setting(
                             stringResource(R.string.settings_wind),
-                            listOf(WindUnit.Kmh to "km/h", WindUnit.Mph to "mph", WindUnit.Ms to "m/s"), prefs.wind,
+                            WindUnit.entries.map { it to stringResource(Fmt.windUnit(it)) }, prefs.wind,
                             sample = if (wind != null && windAll != null) stringResource(R.string.settings_sample_live, placeName.orEmpty(), ageText(ctx, wind.ageMinutes(now)), windAll)
-                            else stringResource(R.string.settings_sample_example, "18 km/h · 11 mph · 5 m/s"),
+                            else stringResource(R.string.settings_sample_example, stringResource(R.string.settings_sample_wind_value)),
                         ) { v -> UserSettings.update { it.copy(wind = v) } }
                     }
 
@@ -186,11 +183,11 @@ fun SettingsScreen(
 
                     item {
                         Setting(
-                            "Widget refresh",
-                            listOf(15 to "15 min", 30 to "30 min", 60 to "1 hr", 180 to "3 hr", 0 to "Manual only"),
+                            stringResource(R.string.widget_refresh),
+                            listOf(15 to stringResource(R.string.interval_min, 15), 30 to stringResource(R.string.interval_min, 30), 60 to stringResource(R.string.interval_hr, 1), 180 to stringResource(R.string.interval_hr, 3), 0 to stringResource(R.string.widget_manual)),
                             prefs.widgetMinutes,
-                            sample = if (prefs.widgetMinutes == 0) "Refresh in Brolly to update your widgets."
-                                else "Applies to all widgets. Android may delay updates to save battery.",
+                            sample = if (prefs.widgetMinutes == 0) stringResource(R.string.widget_manual_note)
+                                else stringResource(R.string.widget_auto_note),
                         ) { v -> UserSettings.update { it.copy(widgetMinutes = v) } }
                     }
 

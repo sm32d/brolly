@@ -8,6 +8,7 @@ import android.content.Context
 import uk.sume.brolly.R
 import uk.sume.brolly.data.AirBand
 import uk.sume.brolly.data.PlaceWeather
+import uk.sume.brolly.data.Singapore
 import uk.sume.brolly.data.Sky
 import uk.sume.brolly.data.UvBand
 import uk.sume.brolly.data.band
@@ -22,7 +23,7 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
     val gauge = w.readings.firstOrNull { it.kind == "rain" }
     val forecast = w.nowcastText?.takeIf { w.hasFreshNowcast(now) }
     val first = when {
-        elapsed >= 60 -> "Last update " + ageText(c, elapsed.toInt()) + "."
+        elapsed >= 60 -> c.getString(R.string.last_update, ageText(c, elapsed.toInt()))
         gauge != null && gauge.freshness(now) == Freshness.Delayed && w.rainMmH >= 0.1 ->
             c.getString(R.string.rain_observed, ageText(c, gauge.ageMinutes(now)))
         currentPrecip && w.sky == Sky.Snow -> c.getString(R.string.sky_snow)
@@ -35,11 +36,12 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
             val fmt = android.text.format.DateFormat.getTimeFormat(c).apply {
                 timeZone = java.util.TimeZone.getTimeZone("Asia/Singapore")
             }
-            forecast.substringBefore(" (") + " until " + fmt.format(java.util.Date(w.nowcastEnd)) + "."
+            c.getString(if (Singapore.isWet(forecast)) R.string.nowcast_window else R.string.forecast_until,
+                forecast.substringBefore(" ("), fmt.format(java.util.Date(w.nowcastEnd)))
         }
-        !currentPrecip || w.hasFreshNowcast(now) || (minutes != null && minutes <= 0) -> "Rain update unavailable."
-        minutes != null && w.snowNext -> if (minutes < 120) "Snow in about " + roundTo15(minutes) + " min."
-            else "Snow in about " + (minutes + 30) / 60 + " h."
+        !currentPrecip || w.hasFreshNowcast(now) || (minutes != null && minutes <= 0) -> c.getString(R.string.rain_unavailable)
+        minutes != null && w.snowNext -> if (minutes < 120) c.getString(R.string.snow_in_min, roundTo15(minutes))
+            else c.getString(R.string.snow_in_h, (minutes + 30) / 60)
         minutes != null && minutes < 120 -> c.getString(R.string.rain_in_min, roundTo15(minutes))
         minutes != null -> c.getString(R.string.rain_in_h, (minutes + 30) / 60)
         else -> when (w.sky) {
@@ -47,7 +49,7 @@ fun headline(c: Context, w: PlaceWeather, now: Long = System.currentTimeMillis()
             Sky.PartlyCloudy -> c.getString(R.string.sky_partly)
             Sky.Overcast -> c.getString(R.string.sky_overcast)
             Sky.Haze -> c.getString(R.string.sky_haze)
-            else -> "No rain detected."
+            else -> c.getString(R.string.no_rain_detected)
         }
     }
     val air = w.air?.takeIf { w.active("air", now) }?.band()

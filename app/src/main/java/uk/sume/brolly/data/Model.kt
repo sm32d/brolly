@@ -80,6 +80,9 @@ data class OutlookPeriod(val startMs: Long, val endMs: Long, val text: String, v
 data class AirQuality(val value: Int, val scale: String, val source: String, val observedAtMs: Long)
 
 @Serializable
+data class SunTimes(val date: String, val riseMs: Long?, val setMs: Long?)
+
+@Serializable
 data class PlaceWeather(
     val placeId: String,
     val zone: String? = null,
@@ -117,6 +120,8 @@ data class PlaceWeather(
     val feelsLikeC: Double? = null,
     val currentChance: Int? = null,
     val days: List<DayPoint> = emptyList(),
+    val sunTimes: List<SunTimes> = emptyList(),
+    val windDirectionTimeMs: Long? = null,
 )
 
 data class WeatherState(

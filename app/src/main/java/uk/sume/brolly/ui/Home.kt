@@ -455,10 +455,10 @@ private fun Info(
             Column {
                 Text(stringResource(skyWordRes(w.sky)), style = MaterialTheme.typography.bodyMedium, color = OnScene)
                 w.feelsLikeC?.let {
-                    Text("Feels like ${Fmt.tempInt(it)}", style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+                    Text(stringResource(R.string.feels_temperature, Fmt.tempInt(it)), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
                 }
                 if (today != null) Text(
-                    "High ${Fmt.tempInt(today.highC)} / Low ${Fmt.tempInt(today.lowC)}",
+                    stringResource(R.string.temperature_extremes, Fmt.tempInt(today.highC), Fmt.tempInt(today.lowC)),
                     style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft,
                 )
             }
@@ -471,14 +471,14 @@ private fun Info(
                 Chip(stringResource(R.string.chip_air, air.scale, air.value), urgent = air.value > 100) { onReadings("air") }
             }
             w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) { onReadings("uv") } }
-            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != uk.sume.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(w.rainMmH))) { onReadings("rain") }
+            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != uk.sume.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(ctx, w.rainMmH))) { onReadings("rain") }
         }
         SourceSummary(w, now) { onReadings(null) }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (prevName != null) Hint(prevName, Glyph.ChevronRight, onPrev, leading = true, flip = true)
             }
-            Hint("Forecast", Glyph.ChevronUp, onDetails, leading = true)
+            Hint(stringResource(R.string.forecast_hint), Glyph.ChevronUp, onDetails, leading = true)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 if (nextName != null) Hint(nextName, Glyph.ChevronRight, onNext, leading = false)
             }
@@ -528,7 +528,7 @@ private fun SourceSummary(w: PlaceWeather, now: Long, onClick: () -> Unit) {
 private fun CompactSource(label: String, reading: Reading?, now: Long, modifier: Modifier) {
     val freshness = reading?.freshness(now)
     val name = when {
-        reading == null -> "Unavailable"
+        reading == null -> stringResource(R.string.reading_missing)
         reading.modelled -> reading.source
         else -> reading.station.removeSuffix(" Meteorological Station")
     }

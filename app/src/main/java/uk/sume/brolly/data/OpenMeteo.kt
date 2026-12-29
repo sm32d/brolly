@@ -33,6 +33,7 @@ object OpenMeteo {
         val days: List<DayPoint> = emptyList(),
         val feelsLikeC: Double? = null,
         val currentChance: Int? = null,
+        val sunTimes: List<SunTimes> = emptyList(),
     )
 
     suspend fun forecast(p: Place, nowMs: Long): Forecast {
@@ -40,9 +41,22 @@ object OpenMeteo {
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,is_day,uv_index" +
             "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day" +
             "&minutely_15=precipitation,weather_code&forecast_minutely_15=8" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset" +
             "&forecast_days=7&timezone=auto&timeformat=unixtime"
         return parse(Http.get(url), nowMs)
+    }
+
+    // Keep the model's solar events independent of NEA's shorter daily outlook.
+    private fun parseSunTimes(daily: JsonObject?, zone: String?): List<SunTimes> {
+        val times = daily?.get("time") as? JsonArray ?: return emptyList()
+        val local = runCatching { java.time.ZoneId.of(zone) }.getOrNull() ?: return emptyList()
+        fun date(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(local).toLocalDate().toString()
+        return times.mapIndexedNotNull { i, time ->
+            val day = date((time.jsonPrimitive.longOrNull ?: return@mapIndexedNotNull null) * 1000)
+            fun event(key: String) = (daily[key] as? JsonArray)?.getOrNull(i)
+                ?.jsonPrimitive?.longOrNull?.times(1000)?.takeIf { date(it) == day }
+            SunTimes(day, event("sunrise"), event("sunset"))
+        }
     }
 
     internal fun parse(body: String, nowMs: Long): Forecast {
@@ -105,6 +119,7 @@ object OpenMeteo {
 
         return Forecast(
             days = daily,
+            sunTimes = parseSunTimes(root["daily"] as? JsonObject, root["timezone"]?.jsonPrimitive?.content),
             feelsLikeC = cur["apparent_temperature"]?.jsonPrimitive?.doubleOrNull,
             currentChance = chance(times.indexOfFirst { it * 1000 > nowMs }),
             tempC = cur["temperature_2m"]?.jsonPrimitive?.doubleOrNull ?: error("Missing temperature"),

@@ -174,7 +174,7 @@ internal class WidgetView(
             setOnClickPendingIntent(R.id.stamp, main)
         }
         removeAllViews(R.id.forecast)
-        label(R.id.locality, p?.name ?: "Brolly")
+        label(R.id.locality, p?.name ?: c.getString(R.string.app_name))
         label(R.id.top_stamp, null)
         label(R.id.condition, null)
         label(R.id.advice_detail, null)
@@ -184,7 +184,7 @@ internal class WidgetView(
         setViewVisibility(R.id.compact_symbol, View.GONE)
         setViewVisibility(R.id.air_scale, View.GONE)
         if (w == null || p == null) {
-            label(R.id.primary, if (p == null) "Choose a place" else "Open Brolly", 14)
+            label(R.id.primary, if (p == null) c.getString(R.string.choose_place) else c.getString(R.string.open_app), 14)
             return@apply
         }
         val zone = w.zone?.let { ZoneId.of(it) } ?: ZoneId.systemDefault()
@@ -203,7 +203,7 @@ internal class WidgetView(
             val clock = format(time, pattern)
             val short = source.removeSuffix(" Meteorological Station").removeSuffix(" via data.gov.sg")
             val available = width - if (top) 98 else 31
-            val text = listOf(short, if (source == w.tempSource && !w.tempModelled) "Station" else "")
+            val text = listOf(short, if (source == w.tempSource && !w.tempModelled) c.getString(R.string.station_short) else "")
                 .filter { it.isNotBlank() }.map { "$clock · $it" }
                 .firstOrNull { fits(it, 10, available) } ?: clock
             val forecastHeader = (kind == Kind.Hourly || kind == Kind.Daily) &&
@@ -246,7 +246,7 @@ internal class WidgetView(
                 cell.label(R.id.low, chance?.let { "$it%" } ?: " ", 12)
                 if (chance == null) cell.setViewVisibility(R.id.low, View.INVISIBLE)
                 cell.setTextColor(R.id.low, 0xFFA9D4FF.toInt())
-                cell.setContentDescription(R.id.low, chance?.let { "$it% chance of precipitation" })
+                cell.setContentDescription(R.id.low, chance?.let { c.getString(R.string.precip_chance, it) })
             } else cell.label(R.id.low, low?.let { Fmt.tempInt(it) }, if (spacious) 14 else 12)
             addView(R.id.forecast, cell)
         }
@@ -266,15 +266,15 @@ internal class WidgetView(
                     if (separate && !fits(temp, size, available)) 25 else size)
                 if (separate && room >= 96) label(R.id.condition, condition, if (stacked) 15 else 13)
                 if (showIcon) symbol(bitmap(96, 96) { drawSkyGlyph(w.sky, w.isDay) })
-                stamp(if (w.tempModelled) "Open-Meteo model" else w.tempSource, w.tempObservedAtMs, top = outlook)
+                stamp(if (w.tempModelled) c.getString(R.string.model_name) else w.tempSource, w.tempObservedAtMs, top = outlook)
                 if (outlook) {
                     val provider = if (w.neaDays) "NEA" else "Open-Meteo"
-                    label(R.id.stamp, "$provider forecast · " + format(w.fetchedAtMs, "HH:mm"))
+                    label(R.id.stamp, c.getString(R.string.forecast_stamp, provider, format(w.fetchedAtMs, "HH:mm")))
                 }
             }
             Kind.Brolly -> {
                 val tip = advice(c, w, now, w.regionalPeriods(now), w.homeHours(now).take(6))
-                val title = tip?.first ?: "Check forecast"
+                val title = tip?.first ?: c.getString(R.string.check_forecast)
                 val showIcon = width / scale >= 186 && room >= 74
                 val available = width - 32 - if (showIcon) (if (room < 94) 24 else 36) else 0
                 val titleSize = if (room >= 76 && fits(title, 18, available)) 18 else 14
@@ -282,7 +282,7 @@ internal class WidgetView(
                 if (room >= 76 && tip != null) {
                     val detail = tip.second.removeSuffix(".")
                     val timing = if (w.hasFreshNowcast(now) && w.nowcastText?.let { Singapore.isWet(it) } == true)
-                        "Rain possible until " + format(w.nowcastEnd, "HH:mm") else null
+                        c.getString(R.string.rain_until, format(w.nowcastEnd, "HH:mm")) else null
                     val line = listOfNotNull(detail, timing).firstOrNull { fits(it, 12, available) }
                     label(R.id.advice_detail, line, if (room < 82) 11 else 12)
                 }
@@ -293,7 +293,7 @@ internal class WidgetView(
                 val rain = w.readings.firstOrNull { it.kind == "rain" }
                 val measured = w.active("rain", now) && w.rainMmH >= .1 && rain?.modelled == false
                 val source = when {
-                    measured -> rain?.source ?: "Rain"
+                    measured -> rain?.source ?: c.getString(R.string.sky_word_rain)
                     w.hasFreshNowcast(now) -> "NEA"
                     else -> "Open-Meteo"
                 }
@@ -302,10 +302,10 @@ internal class WidgetView(
             }
             Kind.Air -> {
                 val air = w.air
-                if (air == null) label(R.id.primary, "No air data", 14)
+                if (air == null) label(R.id.primary, c.getString(R.string.air_missing), 14)
                 else {
                     val psi = air.scale == "PSI"
-                    val unit = if (psi) "24h PSI" else air.scale
+                    val unit = if (psi) c.getString(R.string.psi_short) else air.scale
                     val value = android.text.SpannableString("${air.value} $unit")
                     value.setSpan(android.text.style.RelativeSizeSpan(if (psi) .36f else .52f),
                         air.value.toString().length + 1, value.length, 0)
@@ -346,12 +346,12 @@ internal class WidgetView(
                         addView(R.id.forecast, regionalCell(period, (width - 28) / periods.size, room, spansDays))
                     }
                 }
-                stamp("NEA forecast", w.fetchedAtMs, top = true)
+                stamp(c.getString(R.string.nea_forecast), w.fetchedAtMs, top = true)
             }
             Kind.Hourly -> {
                 val hours = w.futureHours(now).take(count)
                 hours.forEach { column(format(it.timeMs, "HH:mm"), it.sky, it.isDay, it.tempC, chance = it.rainChance) }
-                if (hours.isEmpty()) label(R.id.primary, "No forecast", 14)
+                if (hours.isEmpty()) label(R.id.primary, c.getString(R.string.forecast_missing), 14)
                 stamp("Open-Meteo", w.fetchedAtMs)
             }
             Kind.Daily -> stamp(if (w.neaDays) "NEA" else "Open-Meteo", w.fetchedAtMs)
@@ -377,7 +377,7 @@ internal class WidgetView(
                 } else null
                 column(title, it.sky, true, it.highC, it.lowC, range = range)
             }
-            if (days.isEmpty()) label(R.id.condition, "No forecast")
+            if (days.isEmpty()) label(R.id.condition, c.getString(R.string.forecast_missing))
         }
     }
 
@@ -390,7 +390,7 @@ internal class WidgetView(
         val timing = clock.format(start) + "–" + clock.format(end)
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val tomorrow = start.toLocalDate() > today
-        val name = c.getString(period.label(now)).removePrefix("This ").removePrefix("Tomorrow ")
+        val name = c.getString(uk.sume.brolly.ui.shortPeriod(period.label(now)))
         val title = when {
             tomorrow -> DateTimeFormatter.ofPattern("EEE").format(start) + " " + name.lowercase()
             start.toLocalDate() < today -> c.getString(R.string.outlook_overnight)
@@ -417,8 +417,8 @@ internal class WidgetView(
             Singapore.skyFromForecast(period.text)?.let { sky ->
                 setImageViewBitmap(R.id.period_icon, bitmap(80, 80) { drawSkyGlyph(sky, period.daylight(now)) })
             }
-            val prefix = if (active) "Current period, " else ""
-            setContentDescription(R.id.period, "$prefix$title, $timing, $condition")
+            setContentDescription(R.id.period, c.getString(
+                if (active) R.string.current_period_description else R.string.period_description, title, timing, condition))
         }
     }
 

@@ -48,20 +48,20 @@ class WidgetSetup : ComponentActivity() {
                     LazyColumn(Modifier.systemBarsPadding(), contentPadding = PaddingValues(24.dp)) {
                         item {
                             Text(kind.name, style = MaterialTheme.typography.headlineLarge)
-                            Text(if (regional) stringResource(R.string.regional_choose) else "Choose a place",
+                            Text(if (regional) stringResource(R.string.regional_choose) else stringResource(R.string.choose_place),
                                 Modifier.padding(vertical = 16.dp))
                         }
                         if (places?.isEmpty() == true) item {
                             Button(onClick = {
                                 startActivity(Intent(this@WidgetSetup, MainActivity::class.java))
                                 finish()
-                            }) { Text(if (regional) stringResource(R.string.regional_add) else "Add a place in Brolly") }
+                            }) { Text(if (regional) stringResource(R.string.regional_add) else stringResource(R.string.add_place_widget)) }
                         }
                         items(places.orEmpty()) { place ->
                             ListItem(
                                 headlineContent = { Text(place.name) },
                                 supportingContent = {
-                                    Text(if (place.id == Locator.HERE_ID) "Last known location"
+                                    Text(if (place.id == Locator.HERE_ID) stringResource(R.string.last_location)
                                         else listOf(place.region, place.country).filter { it.isNotBlank() }.joinToString(", "))
                                 },
                                 modifier = Modifier.clickable {
