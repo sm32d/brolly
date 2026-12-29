@@ -77,10 +77,157 @@ internal class WidgetView(
                     drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF05060F).copy(alpha = 0.68f)), startY = horizon * .76f))
                 } else {
                     drawRect(Ink)
-                    drawRect(Color(0xFF05060F).copy(alpha = 0.25f))
+                    if (p != null) {
+                        val skyTop = lerp(Ink, colors.top, if (kind == Kind.Air || kind == Kind.Brolly) .46f else .38f)
+                        val skyMid = lerp(Ink, colors.mid, if (kind == Kind.Air || kind == Kind.Brolly) .32f else .22f)
+                        val skyEnd = when (kind) {
+                            Kind.Brolly -> size.height
+                            Kind.Air -> size.height * .66f
+                            else -> size.height * .48f
+                        }
+                        drawRect(Brush.verticalGradient(listOf(skyTop, skyMid, Ink), endY = skyEnd))
+                        if (kind == Kind.Air) {
+                            val haze = hazeFromAir(weather?.air?.value)
+                            if (haze > 0.02f) {
+                                drawRect(Brush.verticalGradient(
+                                    listOf(Color(0xFFD9B77A).copy(alpha = (haze * 0.34f).coerceAtMost(0.42f)), Color.Transparent),
+                                    endY = size.height * .72f,
+                                ))
+                            }
+                        }
+                        when (kind) {
+                            Kind.Hourly -> if (weather != null) drawHourlyCurve(weather, factor)
+                            Kind.Daily -> if (weather != null) drawDailyEnvelope(weather, factor)
+                            else -> {
+                                // Faint, unlit skyline watermark so Brolly, Air, and Regional share the app's world.
+                                val watermarkHorizon = size.height * if (kind == Kind.Brolly) .94f else .88f
+                                val cityWidth = minOf(size.width, watermarkHorizon * if (kind == Kind.Brolly) 2.2f else 2.5f)
+                                val farTone = lerp(Ink, OnScene, 0.09f)
+                                val nearTone = lerp(Ink, OnScene, 0.055f)
+                                translate(size.width - cityWidth, 0f) {
+                                    Skylines.forPlace(p).draw(this, Frame(cityWidth / 390f, watermarkHorizon, 0f, 0f,
+                                        farTone, nearTone, lit = false))
+                                }
+                            }
+                        }
+                        if (kind == Kind.Brolly) {
+                            drawRect(Brush.horizontalGradient(
+                                listOf(Ink.copy(alpha = 0.88f), Ink.copy(alpha = 0.62f), Color.Transparent),
+                                endX = size.width * .88f,
+                            ))
+                        } else if (kind != Kind.Hourly && kind != Kind.Daily) {
+                            drawRect(Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0xFF05060F).copy(alpha = 0.34f)),
+                                startY = size.height * .28f,
+                            ))
+                        }
+                    }
+                    drawRect(Color(0xFF05060F).copy(alpha = 0.14f))
                 }
             }
         }
+    }
+
+    private fun DrawScope.drawHourlyCurve(weather: PlaceWeather, factor: Float) {
+        val count = forecastCount(width - 32, scale)
+        val hours = weather.futureHours(now).take(count)
+        if (hours.isEmpty()) return
+        val padX = 16f * factor
+        val innerW = (size.width - padX * 2).coerceAtLeast(1f)
+        val bottomY = size.height * 0.90f
+        val topY = size.height * 0.44f
+        val spanY = bottomY - topY
+        val hasChance = hours.any { (it.rainChance ?: 0) > 0 }
+        if (!hasChance) {
+            drawLine(Soft.copy(alpha = 0.14f), Offset(padX, bottomY), Offset(size.width - padX, bottomY),
+                1.2f * factor, StrokeCap.Round)
+            return
+        }
+        val pts = hours.mapIndexed { i, h ->
+            val x = if (hours.size == 1) size.width / 2f else padX + innerW * (i + 0.5f) / hours.size
+            val frac = ((h.rainChance ?: 0) / 100f).coerceIn(0f, 1f)
+            Offset(x, bottomY - spanY * frac)
+        }
+        val line = Path().apply {
+            moveTo(0f, pts.first().y)
+            lineTo(pts.first().x, pts.first().y)
+            for (i in 0 until pts.lastIndex) {
+                val p0 = pts[i]; val p1 = pts[i + 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+            lineTo(size.width, pts.last().y)
+        }
+        val area = Path().apply {
+            addPath(line)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(area, Brush.verticalGradient(
+            listOf(Coral.copy(alpha = 0.22f), Coral.copy(alpha = 0.02f)),
+            startY = topY, endY = size.height,
+        ))
+        drawPath(line, Coral.copy(alpha = 0.38f), style = Stroke(1.6f * factor, cap = StrokeCap.Round))
+    }
+
+    private fun DrawScope.drawDailyEnvelope(weather: PlaceWeather, factor: Float) {
+        val count = forecastCount(width - 32, scale)
+        val days = weather.days.filter { day ->
+            val off = ZoneOffset.ofTotalSeconds(day.offsetS)
+            Instant.ofEpochMilli(day.dayStartMs).atOffset(off).toLocalDate() >
+                Instant.ofEpochMilli(now).atOffset(off).toLocalDate()
+        }.take(count)
+        if (days.size < 2) return
+        val minT = days.minOf { it.lowC }
+        val maxT = days.maxOf { it.highC }
+        val spanT = (maxT - minT).coerceAtLeast(1.0)
+        val padX = 16f * factor
+        val innerW = (size.width - padX * 2).coerceAtLeast(1f)
+        val topY = size.height * 0.44f
+        val bottomY = size.height * 0.88f
+        val spanY = bottomY - topY
+        fun yFor(t: Double) = bottomY - spanY * ((t - minT) / spanT).toFloat().coerceIn(0f, 1f)
+        val highs = days.mapIndexed { i, d -> Offset(padX + innerW * (i + 0.5f) / days.size, yFor(d.highC)) }
+        val lows = days.mapIndexed { i, d -> Offset(padX + innerW * (i + 0.5f) / days.size, yFor(d.lowC)) }
+        val highPath = Path().apply {
+            moveTo(0f, highs.first().y)
+            lineTo(highs.first().x, highs.first().y)
+            for (i in 0 until highs.lastIndex) {
+                val p0 = highs[i]; val p1 = highs[i + 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+            lineTo(size.width, highs.last().y)
+        }
+        val lowRev = Path().apply {
+            moveTo(size.width, lows.last().y)
+            lineTo(lows.last().x, lows.last().y)
+            for (i in lows.lastIndex downTo 1) {
+                val p0 = lows[i]; val p1 = lows[i - 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+            lineTo(0f, lows.first().y)
+        }
+        val band = Path().apply {
+            addPath(highPath)
+            lineTo(size.width, lows.last().y)
+            lineTo(lows.last().x, lows.last().y)
+            for (i in lows.lastIndex downTo 1) {
+                val p0 = lows[i]; val p1 = lows[i - 1]
+                val midX = (p0.x + p1.x) / 2f
+                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            }
+            lineTo(0f, lows.first().y)
+            close()
+        }
+        drawPath(band, Brush.verticalGradient(
+            listOf(Coral.copy(alpha = 0.20f), Coral.copy(alpha = 0.05f)),
+            startY = topY, endY = bottomY,
+        ))
+        drawPath(highPath, Coral.copy(alpha = 0.36f), style = Stroke(1.5f * factor, cap = StrokeCap.Round))
+        drawPath(lowRev, Soft.copy(alpha = 0.24f), style = Stroke(1.2f * factor, cap = StrokeCap.Round))
     }
 
     private fun airScale(air: AirQuality): Bitmap = bitmap((width - 32) * 2, 24) {
