@@ -12,10 +12,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import uk.sume.brolly.data.Freshness
 import uk.sume.brolly.data.Sky
 import kotlin.math.PI
 import kotlin.math.cos
@@ -109,26 +107,6 @@ fun GlyphIcon(glyph: Glyph, color: Color, modifier: Modifier = Modifier, size: D
                 drawPath(pin, color, style = st)
                 drawCircle(color, s * 0.09f, o(0.5f, 0.4f), style = st)
             }
-        }
-    }
-}
-
-/** Freshness as line form: solid = measured, dashed = modelled, half height = stale. Never colour alone. */
-@Composable
-fun FreshnessLine(freshness: Freshness, color: Color, modifier: Modifier = Modifier, height: Dp = 22.dp) {
-    Canvas(modifier.size(width = 6.dp, height = height)) {
-        val x = size.width / 2
-        val w = 2.2.dp.toPx()
-        when (freshness) {
-            Freshness.Live -> drawLine(color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
-            // Delayed keeps the solid form but turns amber, so a stale station is scannable;
-            // the age beside it still says how late, so colour never carries it alone.
-            Freshness.Delayed -> drawLine(Color(0xFFFFB84D), Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Round)
-            Freshness.Model -> drawLine(
-                color, Offset(x, 0f), Offset(x, size.height), w, StrokeCap.Butt,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx())),
-            )
-            Freshness.Stale -> drawLine(color, Offset(x, size.height * 0.25f), Offset(x, size.height * 0.75f), w, StrokeCap.Round)
         }
     }
 }

@@ -102,10 +102,7 @@ fun uvLabel(c: Context, b: UvBand): String = c.getString(
     },
 )
 
-internal fun Reading.ageLabel(c: Context, now: Long): String {
-    val age = ageText(c, ageMinutes(now))
-    return if (freshness(now) == Freshness.Delayed) c.getString(R.string.delayed_age, age) else age
-}
+internal fun Reading.ageLabel(c: Context, now: Long): String = ageText(c, ageMinutes(now))
 
 fun ageText(c: Context, minutes: Int): String = when {
     minutes < 1 -> c.getString(R.string.age_now)

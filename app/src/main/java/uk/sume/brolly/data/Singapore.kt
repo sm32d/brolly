@@ -127,14 +127,27 @@ object Singapore {
      */
     suspend fun areaName(lat: Double, lon: Double): String? = runCatching {
         val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
-        root["area_metadata"]!!.jsonArray.map { it.jsonObject }
-            .map { o ->
-                val l = o["label_location"]!!.jsonObject
-                Triple(o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
-            }
-            .minByOrNull { dist(lat, lon, it.second, it.third) }
-            ?.takeIf { dist(lat, lon, it.second, it.third) <= 3.0 }?.first
+        forecastAreas(root).nearest(lat, lon)?.takeIf { dist(lat, lon, it.lat, it.lon) <= 3.0 }?.name
     }.getOrNull()
+
+    internal data class ForecastArea(val name: String, val lat: Double, val lon: Double)
+
+    private fun forecastAreas(root: JsonObject) = root["area_metadata"]!!.jsonArray.map {
+        val o = it.jsonObject
+        val location = o["label_location"]!!.jsonObject
+        ForecastArea(o["name"]!!.jsonPrimitive.content, location["latitude"]!!.jsonPrimitive.content.toDouble(),
+            location["longitude"]!!.jsonPrimitive.content.toDouble())
+    }
+
+    internal fun List<ForecastArea>.nearest(lat: Double, lon: Double) =
+        minByOrNull { dist(lat, lon, it.lat, it.lon) }
+
+    internal suspend fun alertAreas(): List<ForecastArea> = try {
+        forecastAreas(json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject)
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        emptyList()
+    }
 
     fun covers(lat: Double, lon: Double): Boolean = lat in 1.15..1.50 && lon in 103.55..104.10
     fun covers(p: Place): Boolean = p.lat in 1.15..1.50 && p.lon in 103.55..104.10
@@ -184,18 +197,13 @@ object Singapore {
     internal suspend fun areaForecast(p: Place): AreaForecast? {
         return runCatching {
             val root = json.parseToJsonElement(getShared("two-hr-forecast")).jsonObject["data"]!!.jsonObject
-            val areas = root["area_metadata"]!!.jsonArray.map {
-                val o = it.jsonObject
-                val l = o["label_location"]!!.jsonObject
-                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
-            }
-            val near = areas.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
+            val near = forecastAreas(root).nearest(p.lat, p.lon) ?: return null
             val item = root["items"]!!.jsonArray.last().jsonObject
             val stamp = item["update_timestamp"] ?: item["updateTimestamp"] ?: item["timestamp"]!!
             val updatedMs = OffsetDateTime.parse(stamp.jsonPrimitive.content).toInstant().toEpochMilli()
             val text = item["forecasts"]!!.jsonArray
                 .map { it.jsonObject }
-                .firstOrNull { it["area"]!!.jsonPrimitive.content == near.id }
+                .firstOrNull { it["area"]!!.jsonPrimitive.content == near.name }
                 ?.get("forecast")?.jsonPrimitive?.contentOrNull
             val end = (item["valid_period"] ?: item["validPeriod"])?.jsonObject?.get("end")?.jsonPrimitive?.content
             val validUntil = if (end != null) OffsetDateTime.parse(end).toInstant().toEpochMilli()

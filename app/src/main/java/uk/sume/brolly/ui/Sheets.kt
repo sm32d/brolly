@@ -94,7 +94,7 @@ fun rememberNow(): Long {
     return now
 }
 
-private fun Freshness.labelRes() = when (this) {
+internal fun Freshness.labelRes() = when (this) {
     Freshness.Live -> R.string.legend_measured
     Freshness.Model -> R.string.legend_estimated
     Freshness.Delayed -> R.string.legend_delayed
@@ -344,6 +344,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
         val age = ageText(ctx, ((now - requireNotNull(wind.windDirectionTimeMs)) / 60_000).toInt())
         stringResource(R.string.wind_estimate, age)
     } else null
+    val directionDescription = directionSource?.let { "$it, " + stringResource(R.string.legend_estimated) }
     val value = readingValue(ctx, primary)
     val f = primary.freshness(now)
     val status = stringResource(f.labelRes())
@@ -388,7 +389,7 @@ private fun ReadingGroup(placeId: String, kind: String, rows: List<Reading>, pin
                 else -> null
             },
             Modifier.then(if (multi) Modifier.clickable(onClickLabel = toggleLabel) { open = !open; requested = open } else Modifier)
-                .semantics(mergeDescendants = true) { contentDescription = listOfNotNull("$label $value, $sub, $status", direction, directionSource).joinToString(", ") },
+                .semantics(mergeDescendants = true) { contentDescription = listOfNotNull("$label $value, $sub, $status", direction, directionDescription).joinToString(", ") },
             bearing, direction, directionSource,
         )
         androidx.compose.animation.AnimatedVisibility(

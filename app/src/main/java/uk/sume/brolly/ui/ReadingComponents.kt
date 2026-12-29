@@ -96,7 +96,7 @@ private val ChevronColumn = 26.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InfoSheet(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
+internal fun InfoSheet(title: String, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close, containerColor = Color(0xFF16192B),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         dragHandle = { BottomSheetDefaults.DragHandle(color = Soft.copy(alpha = .45f)) },
@@ -259,7 +259,7 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontSize = 16.sp, color = OnScene)
                 if (stacked) IndexValue(uv, value, stale, labels[band], tones[band], Alignment.Start)
-                ReadingSource(r, stale)
+                ReadingSource(r)
             }
             if (!stacked) {
                 Spacer(Modifier.width(8.dp))
@@ -281,7 +281,7 @@ private fun IndexScale(r: Reading, stale: Boolean, title: String, hasChevrons: B
                     color = if (stale) Soft else tones[band],
                     style = MaterialTheme.typography.titleMedium)
             }
-            ReadingSource(r, stale)
+            ReadingSource(r)
             BandTrack(tones, band, fraction, stale)
             Text(if (uv) stringResource(R.string.uv_higher) else
                 stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
@@ -336,17 +336,16 @@ private fun IndexValue(uv: Boolean, value: Double, stale: Boolean, label: String
 }
 
 @Composable
-private fun ReadingSource(r: Reading, stale: Boolean) {
+private fun ReadingSource(r: Reading) {
     val ctx = LocalContext.current
     val now = rememberNow()
     val status = r.freshness(now)
-    val name = if (r.modelled) stringResource(R.string.legend_estimated) else r.station.removeSuffix(" Meteorological Station")
-    val staleLabel = stringResource(R.string.legend_stale)
+    val name = if (r.modelled) r.source else r.station.removeSuffix(" Meteorological Station")
+    val statusLabel = stringResource(status.labelRes())
     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.padding(top = 1.dp)) { StatusIcon(status, 14.dp) }
+        Box(Modifier.padding(top = 1.dp).semantics { stateDescription = statusLabel }) { StatusIcon(status, 14.dp) }
         Text(buildAnnotatedString {
             append(name)
-            if (stale) append(" · " + staleLabel)
             append(" · ")
             val ageColor = if (status == Freshness.Delayed) Color(0xFFFFBD65) else Soft
             withStyle(SpanStyle(color = ageColor)) { append(r.ageLabel(ctx, now)) }
@@ -389,7 +388,7 @@ internal fun ReadingSummary(r: Reading, title: String, value: String, stale: Boo
                 if (!stacked) ReadingNumber(value, stale)
             }
             if (stacked) ReadingNumber(value, stale)
-            ReadingSource(r, stale)
+            ReadingSource(r)
             if (directionSource != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.padding(top = 1.dp)) { StatusIcon(Freshness.Model, 14.dp) }

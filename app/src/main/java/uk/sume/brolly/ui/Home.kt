@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -533,7 +534,11 @@ private fun CompactSource(label: String, reading: Reading?, now: Long, modifier:
         else -> reading.station.removeSuffix(" Meteorological Station")
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (freshness != null) FreshnessLine(freshness, OnScene, Modifier.padding(end = 5.dp), height = 16.dp)
+        if (freshness != null) {
+            val status = stringResource(freshness.labelRes())
+            Box(Modifier.semantics { stateDescription = status }) { StatusIcon(freshness, 14.dp) }
+            Spacer(Modifier.width(5.dp))
+        }
         val style = MaterialTheme.typography.labelMedium
         Text("$label · ", style = style.copy(fontWeight = FontWeight.SemiBold), color = OnScene)
         Text(name, Modifier.weight(1f, fill = false), style = style, color = OnSceneSoft,

@@ -1,7 +1,12 @@
 package uk.sume.brolly.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.mutableStateOf
@@ -15,20 +20,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import uk.sume.brolly.data.Freshness
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.imePadding
@@ -36,12 +36,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,10 +74,6 @@ import uk.sume.brolly.ui.scene.Skylines
 import uk.sume.brolly.ui.scene.SkyScene
 import uk.sume.brolly.ui.scene.hazeFromAir
 
-/**
- * Settings: a quiet page over the current place's dimmed sky (the same layering as the readings and Places),
- * three sections with hairlines and no cards. Every exit plays the entrance backwards.
- */
 internal fun PlaceWeather.freshSample(kind: String, now: Long) =
     readings.firstOrNull { it.kind == kind }?.takeIf {
         it.observedAtMs in 1..now && it.freshness(now) != Freshness.Stale
@@ -101,7 +95,7 @@ fun SettingsScreen(
     var alerts by rememberSaveable { mutableStateOf(false) }
     val closeLabel = stringResource(if (alerts) R.string.back_settings else R.string.action_close)
     fun leave() { if (alerts) alerts = false else enter.targetState = false }
-    androidx.compose.runtime.LaunchedEffect(enter.isIdle, enter.targetState) {
+    LaunchedEffect(enter.isIdle, enter.targetState) {
         if (enter.isIdle && !enter.targetState) onDismiss()
     }
     androidx.activity.compose.BackHandler(enabled = true) { leave() }
@@ -125,7 +119,10 @@ fun SettingsScreen(
                     shift = 0f, active = false, modifier = Modifier.fillMaxSize(), skyline = backdropSkyline,
                 )
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF05060F).copy(alpha = 0.78f), Color(0xFF05060F).copy(alpha = 0.92f)))))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to Color(0xFF05060F).copy(alpha = 0.66f),
+                0.3f to Color(0xFF090D19),
+            )))
             Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(start = if (alerts) 8.dp else 24.dp, end = 12.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (alerts) Box(
@@ -144,20 +141,11 @@ fun SettingsScreen(
                 if (alerts) RainSettings(places, hereReady, onSave, onAlerts)
                 else LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     item {
-                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { alerts = true }
-                            .heightIn(min = 60.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(stringResource(R.string.alerts_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
-                            val count = places.count { it.rainAlerts }
-                            Text(stringResource(if (count == 0) R.string.alerts_off else R.string.alerts_count, count),
-                                style = MaterialTheme.typography.labelLarge, color = Soft)
-                            GlyphIcon(Glyph.ChevronRight, Soft, Modifier.padding(start = 10.dp), 18.dp)
-                        }
-                        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
+                        Section(stringResource(R.string.settings_notifications), first = true)
+                        PreferenceRow(stringResource(R.string.alerts_title), rainSummary(places)) { alerts = true }
                     }
                     item { Section(stringResource(R.string.settings_units)) }
                     item {
-                        // Always one sample line, in both units, selected one first: it is the same height for every choice, so
-                        // nothing moves under the thumb. It is the place's real reading when there is one.
                         val temp = backdrop?.freshSample("temp", now)?.takeIf { placeName != null }
                         val c = temp?.value
                         val tempBoth = if (c == null) null else {
@@ -195,6 +183,7 @@ fun SettingsScreen(
                         ) { v -> UserSettings.update { it.copy(wind = v) } }
                     }
 
+                    item { Section(stringResource(R.string.settings_app)) }
                     item {
                         Setting(
                             stringResource(R.string.settings_motion),
@@ -214,13 +203,7 @@ fun SettingsScreen(
                         ) { v -> UserSettings.update { it.copy(widgetMinutes = v) } }
                     }
 
-                    item {
-                        Disclosure(stringResource(R.string.settings_bars)) {
-                            Bar(Freshness.Live, stringResource(R.string.legend_measured), stringResource(R.string.bars_live_body))
-                            Bar(Freshness.Model, stringResource(R.string.legend_estimated), stringResource(R.string.bars_model_body))
-                            Bar(Freshness.Stale, stringResource(R.string.legend_stale), stringResource(R.string.bars_stale_body))
-                        }
-                    }
+                    item { Section(stringResource(R.string.settings_help)) }
                     item {
                         Disclosure(stringResource(R.string.settings_about)) {
                             WebLink(
@@ -256,9 +239,8 @@ private fun Disclosure(title: String, content: @Composable () -> Unit) {
     val description = stringResource(if (expanded.value) R.string.expanded else R.string.collapsed)
     val requester = remember { BringIntoViewRequester() }
     Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester)) {
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded.value = !expanded.value }
-            .semantics { stateDescription = description }.heightIn(min = 60.dp).padding(horizontal = 24.dp),
+            .semantics { stateDescription = description }.heightIn(min = 54.dp).padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = OnScene)
             GlyphIcon(Glyph.ChevronUp, Soft, Modifier.graphicsLayer { rotationZ = if (expanded.value) 0f else 180f }, 20.dp)
@@ -274,75 +256,83 @@ private fun Disclosure(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(
-        title,
-        Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleMedium, color = OnSceneSoft,
-    )
+private fun Section(title: String, first: Boolean = false) {
+    if (!first) HorizontalDivider(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp), color = Hair)
+    Text(title, Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, color = RainBlue)
 }
 
-/** One setting: a label, then single-select pills. The sample line shows what the choice looks like. */
 @Composable
-private fun <T> Setting(
-    label: String, options: List<Pair<T, String>>, selected: T, sample: String? = null,
-    onSelect: (T) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) {
-            Text(label, style = MaterialTheme.typography.titleMedium, color = OnScene)
-            FlowRow(
-                Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                options.forEach { (value, text) ->
-                    val on = value == selected
-                    Box(
-                        Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(24.dp))
-                            .background(if (on) Coral else Color.Transparent)
-                            .border(BorderStroke(if (on) 1.5.dp else 1.dp, if (on) Coral else Hair), RoundedCornerShape(24.dp))
-                            .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(value) })
-                            .padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Ink else OnScene)
-                    }
-                }
+private fun PreferenceRow(label: String, value: String, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)
+        .heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (LocalDensity.current.fontScale > 1.3f) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, color = OnScene)
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = Soft)
             }
-            if (sample != null) Text(sample, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = Soft)
+        } else {
+            Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleMedium, color = OnScene)
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = Soft)
         }
+        GlyphIcon(Glyph.ChevronRight, Soft, Modifier.padding(start = 10.dp), 18.dp)
     }
 }
 
-/** One bar of the key, drawn as the readings draw it, with what it means. */
 @Composable
-private fun Bar(freshness: Freshness, name: String, body: String) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-        Row(Modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { FreshnessLine(freshness, OnScene, height = 40.dp) }
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
-                Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
+private fun <T> Setting(
+    label: String, options: List<Pair<T, String>>, selected: T, sample: String,
+    onSelect: (T) -> Unit,
+) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    PreferenceRow(label, options.firstOrNull { it.first == selected }?.second ?: selected.toString()) { open = true }
+    if (open) InfoSheet(label, close = { open = false }) {
+        Column(Modifier.selectableGroup()) {
+            options.forEach { (value, text) ->
+                val checked = value == selected
+                val unit = when (value) {
+                    TempUnit.C -> R.string.settings_celsius
+                    TempUnit.F -> R.string.settings_fahrenheit
+                    WindUnit.Kmh -> R.string.settings_kmh
+                    WindUnit.Mph -> R.string.settings_mph
+                    WindUnit.Ms -> R.string.settings_ms
+                    RainUnit.MmH -> R.string.settings_mmh
+                    RainUnit.InH -> R.string.settings_inh
+                    else -> null
+                }
+                Row(Modifier.fillMaxWidth().selectable(selected = checked, role = Role.RadioButton) {
+                    if (!checked) onSelect(value)
+                    open = false
+                }.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (unit == null) text else stringResource(unit), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, color = OnScene)
+                    if (unit != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = Soft)
+                    RadioButton(checked, onClick = null, modifier = Modifier.padding(start = 16.dp),
+                        colors = RadioButtonDefaults.colors(selectedColor = Coral, unselectedColor = Soft))
+                }
             }
         }
+        Text(sample, style = MaterialTheme.typography.bodyMedium, color = Soft)
     }
 }
 
 @Composable
 private fun WebLink(name: String, body: String? = null, link: String, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Hair)
-        Column(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable(onClickLabel = link, onClick = onOpen)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        ) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = link, onClick = onOpen)
+        .heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(name, style = MaterialTheme.typography.titleMedium, color = OnScene)
             if (body != null) Text(body, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = OnSceneSoft)
-            Text(link, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = RainBlue)
+        }
+        Canvas(Modifier.size(18.dp)) {
+            val a = size.width * .22f
+            val b = size.width - a
+            val tip = Offset(b, a)
+            for (start in listOf(Offset(a, b), Offset(a, a), Offset(b, b))) {
+                drawLine(Soft, start, tip, 1.6.dp.toPx(), StrokeCap.Round)
+            }
         }
     }
 }

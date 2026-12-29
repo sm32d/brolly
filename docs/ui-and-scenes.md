@@ -25,7 +25,7 @@ HomeFeed (HorizontalPager)
               └── Grouped station readings (tap to expand/pin station, Air/UV IndexScale + InfoSheet, ReadingsInfo modal)
 ```
 
-- **Settings (`SettingsScreen.kt`):** Full-screen overlay over the dimmed sky of the active place. Contains unit pills (`Temperature`, `Rain`, `Wind`), `Motion` (`Follow system` / `Calm`), and expandable disclosures for `Reading the bars` (freshness key) and `About and data sources` (Open-Meteo, `data.gov.sg`, GPLv3 + version).
+- **Settings (`SettingsScreen.kt`)** fades the active sky into a solid background. Rain alerts opens a per-place screen. Units, motion and widget refresh show the current value and open single-choice sheets. About and data sources lists providers, licence and version.
 - **Info modals (`ReadingComponents.kt`):** `InfoSheet` wraps Material 3 `ModalBottomSheet` for `RangeHelp` (temperature range bar legend), `ReadingsInfo` (freshness icon key and active data sources), and `IndexScale` breakdowns (Air quality / UV bands).
 - **Share:** Formats `R.string.share_text` (`"<name>: <temp>°, <headline> (via Brolly)"`) and launches Android's `ACTION_SEND` chooser.
 
@@ -36,7 +36,7 @@ Defined in `app/src/main/java/uk/sume/brolly/ui/Theme.kt` (design intent in `DES
 - **Colors:** Core tokens in `Theme.kt`: `Coral` (`#FF5A36`) for pressable actions and focused search borders, `Ink` (`#0B1230`) window backdrop, `Sheet` (`#121833`) surface, and `OnScene` (`#FFFFFF`) / `OnSceneSoft` (`#E6EBF5`) text on the sky. Data colors live alongside their components: `RainBlue` (`#9CC7FF`) in `Sheets.kt`, and the five PSI/UV index band tones (`#80DBA1`, `#FFD783`, `#FFA371`, `#FF8089`, `#C6A0FA`) and the sixth US AQI tone (`#DA90AE` for hazardous) plus delayed amber (`#FFBD65`) in `ReadingComponents.kt`.
 - **Typography:** The hero temperature uses bundled Space Grotesk Light at 92sp. Other styles use system sans-serif with tabular figures (`tnum`) so live updates and columns do not jitter.
 - **Accessibility:**
-  - Freshness is represented by shape as well as tint: `FreshnessLine` (solid / dashed / short half-height vertical stroke in `Glyphs.kt`) and `StatusIcon` (filled-dot circle / dashed circle / clock hands / horizontal bar circle in `ReadingComponents.kt`).
+  - Home and Readings share `StatusIcon` in `ReadingComponents.kt`. About readings explains the measured dot, estimated dashed circle, delayed clock and out-of-date minus sign.
   - Large font scales (`fontScale > 1.25f`) stack metric numbers under their labels in `ReadingSummary` and `IndexScale`.
   - `rememberReducedMotion()` returns `true` when Android `ANIMATOR_DURATION_SCALE == 0f` **or** `UserSettings.prefs.motion == MotionMode.Calm`, pausing the frame loop in `SkyScene` and disabling transition/bar animations.
   - Touch targets use `48dp` minimum height/size across interactive controls.
@@ -77,7 +77,6 @@ The daylight arc uses elapsed time between local sunrise and sunset. At night th
 All icons are authored stroke drawings at a uniform stroke weight (`~8.5%` of icon size, round caps and joins):
 - `Glyph`: `Plus`, `Places`, `Readings`, `Share`, `Close`, `Search`, `ChevronUp`, `ChevronRight`, `Grip`, `Pin`, `Umbrella`, `Offline` (verified in `Glyphs.kt`).
 - `SkyGlyph(sky, isDay, size)`: compact cloud/sun/moon/rain/snow/thunder glyphs used in hourly and regional strips.
-- `FreshnessLine(freshness, color, height)`: vertical stroke indicator (solid, dashed, or half-height).
 
 ## Debug sky overrides (`DebugSky.kt`)
 

@@ -278,7 +278,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     fun setRainAlerts(id: String, enabled: Boolean, ends: Boolean) {
         if (id == Locator.HERE_ID) return
         val next = _places.value.map {
-            if (it.id == id) it.copy(rainAlerts = enabled, rainEnds = enabled && ends) else it
+            if (it.id == id) it.copy(rainAlerts = enabled, rainEnds = ends) else it
         }
         _places.value = next
         if (!enabled) RainAlerts.clear(getApplication(), id)

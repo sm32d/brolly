@@ -36,7 +36,7 @@ app/src/main/java/uk/sume/brolly/
 │   ├── Singapore.kt         NEA via data.gov.sg v2 real-time adapter with shared snapshots, pacing, and 429 cooldown
 │   └── UserSettings.kt      SharedPreferences-backed Compose state for units and motion mode
 └── ui/
-    ├── Glyphs.kt            Authored single-stroke Glyph icons, FreshnessLine, and SkyGlyph
+    ├── Glyphs.kt            Authored single-stroke Glyph icons and SkyGlyph
     ├── Headline.kt          Glance sentence builder, air/UV labels, 15-min rain rounding, relative age formatting
     ├── Home.kt              HorizontalPager (Places at page 0 + saved places), PlacePage, PullToRefreshBox, ConnectivityManager offline monitor
     ├── HomeForecast.kt      Umbrella/snow advice logic, RegionalStrip (NEA) / HourlyStrip toggle and scrolling strip

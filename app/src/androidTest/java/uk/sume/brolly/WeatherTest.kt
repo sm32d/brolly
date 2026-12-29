@@ -301,7 +301,7 @@ class WeatherTest {
         assertEquals(Freshness.Stale, gauge.copy(kind = "temp").freshness(now + 660_000))
         assertEquals(Freshness.Model, rain.copy(modelled = true, cadenceMin = 60).freshness(now + 1_860_000))
         val delayed = weather.copy(sky = Sky.Rain, readings = listOf(gauge))
-        assertTrue(gauge.ageLabel(context, now + 900_000).contains("Delayed"))
+        assertEquals("15 min ago", gauge.ageLabel(context, now + 900_000))
         assertTrue(headline(context, delayed, now + 900_000).contains("Rain recorded"))
         assertFalse(delayed.active("rain", now + 1_800_001))
     }
