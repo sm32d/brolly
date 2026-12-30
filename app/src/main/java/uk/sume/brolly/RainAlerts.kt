@@ -36,11 +36,10 @@ internal object RainAlerts {
         manager(c).areNotificationsEnabled() &&
             manager(c).getNotificationChannel(if (end) END else START)?.importance != NotificationManager.IMPORTANCE_NONE
 
-    fun sync(c: Context, places: List<Place>) {
-        val work = WorkManager.getInstance(c)
+    fun sync(c: Context, places: List<Place>) = scheduleWork(c) { work ->
         if (places.none { it.id != Locator.HERE_ID && it.rainAlerts }) {
             work.cancelUniqueWork(WORK)
-            return
+            return@scheduleWork
         }
         channels(c)
         val request = PeriodicWorkRequestBuilder<RainWorker>(15, TimeUnit.MINUTES)

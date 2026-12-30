@@ -91,6 +91,11 @@ Applies to: `app/src/main/java/uk/sume/brolly/data/Singapore.kt`, `RESEARCH.md`
 
 ## Traps
 
+### 2026-12-30: WorkManager can fail before the first activity in optimized builds
+Type: trap
+Why: The Play beta.3 APK retained WorkDatabase_Impl but lost its public no-argument constructor. Room reflection failed even on fresh installs. Debug tests and checking class names alone missed it.
+Applies to: R8 rules, WorkManager upgrades and release verification
+
 ### 2026-12-10: data.gov.sg v2 rate limiting on rapid bursts
 Type: trap
 Why: Rapid requests against `api-open.data.gov.sg/v2/real-time/api/` returned HTTP 429 on rainfall/temperature/humidity/wind. `Singapore.kt` paces all calls with a shared mutex (450 ms minimum gap), coalesces per-path requests, caches shared snapshots, and enforces a 15 s elapsed-time cooldown on failure.

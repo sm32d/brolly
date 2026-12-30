@@ -10,6 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import uk.sume.brolly.data.*
+import uk.sume.brolly.scheduleWork
 import java.util.concurrent.TimeUnit
 
 enum class Kind(val provider: Class<out WeatherProvider>) {
@@ -81,10 +82,9 @@ object Widgets {
         }.distinctBy { it.id }
     }
 
-    private fun schedule(c: Context, widgets: Map<Int, Kind>) {
+    private fun schedule(c: Context, widgets: Map<Int, Kind>) = scheduleWork(c) { manager ->
         val settings = prefs(c)
         val minutes = UserSettings.prefs.widgetMinutes
-        val manager = WorkManager.getInstance(c)
         val enabled = widgets.keys.any { settings.contains(it.toString()) } && minutes > 0
         if (enabled) {
             val work = PeriodicWorkRequestBuilder<WidgetWorker>(minutes.toLong(), TimeUnit.MINUTES)
@@ -136,7 +136,7 @@ object Widgets {
             val redraw = OneTimeWorkRequestBuilder<RegionalRedraw>()
                 .setInitialDelay((boundary - System.currentTimeMillis()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
                 .build()
-            WorkManager.getInstance(c).enqueueUniqueWork("regional-$boundary", ExistingWorkPolicy.KEEP, redraw)
+            scheduleWork(c) { it.enqueueUniqueWork("regional-$boundary", ExistingWorkPolicy.KEEP, redraw) }
         }
     }
 }

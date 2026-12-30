@@ -38,6 +38,12 @@ jobs:
           bash gradlew --no-daemon -PreleaseName="$VERSION" -PreleaseCode="$GITHUB_RUN_NUMBER" \
             :app:assembleRelease :app:bundleRelease
 
+      - name: Verify WorkManager in optimized packages
+        shell: pwsh
+        run: |
+          .github/verify-workmanager.ps1 app/build/outputs/apk/release/app-release-unsigned.apk
+          .github/verify-workmanager.ps1 app/build/outputs/bundle/release/app-release.aab
+
       - name: Sign and verify both packages
         env:
           KEYSTORE_BASE64: ${{ secrets.BROLLY_KEYSTORE_BASE64 }}
