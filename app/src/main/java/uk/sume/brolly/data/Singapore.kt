@@ -240,19 +240,9 @@ object Singapore {
         station(p, "wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
 
         var air: AirQuality? = null
-        runCatching {
-            val root = json.parseToJsonElement(getShared("psi")).jsonObject["data"]!!.jsonObject
-            val regions = root["regionMetadata"]!!.jsonArray.map {
-                val o = it.jsonObject
-                val l = o["labelLocation"]!!.jsonObject
-                Station(o["name"]!!.jsonPrimitive.content, o["name"]!!.jsonPrimitive.content, l["latitude"]!!.jsonPrimitive.content.toDouble(), l["longitude"]!!.jsonPrimitive.content.toDouble())
-            }
-            val near = regions.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) }!!
-            val item = root["items"]!!.jsonArray.last().jsonObject
-            val at = OffsetDateTime.parse(item["timestamp"]!!.jsonPrimitive.content).toInstant().toEpochMilli()
-            val psi = item["readings"]!!.jsonObject["psi_twenty_four_hourly"]!!.jsonObject[near.id]!!.jsonPrimitive.content.toDouble().toInt()
-            air = AirQuality(psi, "PSI", SOURCE, at)
-            readings += Reading("air", psi.toDouble(), "PSI", "${near.name.replaceFirstChar { it.uppercase() }} region", SOURCE, at, 60, distanceKm = dist(p.lat, p.lon, near.lat, near.lon))
+        runCatching { parsePsi(p, getShared("psi")) }.getOrNull()?.let { (aq, reading) ->
+            air = aq
+            readings += reading
         }
 
         val area = areaForecast(p)
@@ -298,6 +288,56 @@ object Singapore {
         }
 
         return Result(readings, temp, rain, humidity, wind, air, sky, outlook, validUntil, periods, days, updatedMs)
+    }
+
+    internal fun parsePsi(p: Place, body: String): Pair<AirQuality, Reading>? {
+        val root = json.parseToJsonElement(body).jsonObject["data"]?.jsonObject ?: return null
+        val regions = root["regionMetadata"]?.jsonArray?.mapNotNull {
+            val o = it.jsonObject
+            val name = o["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val l = o["labelLocation"]?.jsonObject ?: return@mapNotNull null
+            val lat = l["latitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            val lon = l["longitude"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+            Station(name, name, lat, lon)
+        }.orEmpty()
+        val near = regions.minByOrNull { dist(p.lat, p.lon, it.lat, it.lon) } ?: return null
+        val item = root["items"]?.jsonArray?.lastOrNull()?.jsonObject ?: return null
+        val stamp = item["timestamp"]?.jsonPrimitive?.contentOrNull ?: return null
+        val at = OffsetDateTime.parse(stamp).toInstant().toEpochMilli()
+        val all = item["readings"]?.jsonObject ?: return null
+        val psi = all["psi_twenty_four_hourly"]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull?.toInt() ?: return null
+
+        fun readingOf(
+            pollutant: Pollutant,
+            valueKey: String,
+            unit: String,
+            window: PollutantWindow,
+            subIndexKey: String? = null,
+        ): PollutantReading? {
+            val value = all[valueKey]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull
+                ?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
+            val sub = subIndexKey?.let {
+                all[it]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull?.toInt()
+                    ?.takeIf { s -> s >= 0 }
+            }
+            return PollutantReading(pollutant, value, unit, window, sub)
+        }
+
+        val pollutants = listOfNotNull(
+            readingOf(Pollutant.PM25, "pm25_twenty_four_hourly", "µg/m³", PollutantWindow.Hour24, "pm25_sub_index"),
+            readingOf(Pollutant.PM10, "pm10_twenty_four_hourly", "µg/m³", PollutantWindow.Hour24, "pm10_sub_index"),
+            readingOf(Pollutant.NO2, "no2_one_hour_max", "µg/m³", PollutantWindow.Hour1Max, "no2_sub_index"),
+            readingOf(Pollutant.O3, "o3_eight_hour_max", "µg/m³", PollutantWindow.Hour8Max, "o3_sub_index"),
+            readingOf(Pollutant.SO2, "so2_twenty_four_hourly", "µg/m³", PollutantWindow.Hour24, "so2_sub_index"),
+            readingOf(Pollutant.CO, "co_eight_hour_max", "mg/m³", PollutantWindow.Hour8Max, "co_sub_index"),
+        )
+        val aq = AirQuality(psi, "PSI", SOURCE, at, pollutants)
+        val reading = Reading(
+            "air", psi.toDouble(), "PSI",
+            "${near.name.replaceFirstChar { it.uppercase() }} region",
+            SOURCE, at, 60, distanceKm = dist(p.lat, p.lon, near.lat, near.lon),
+        )
+        return aq to reading
     }
 
     // Rough centres of NEA's five forecast regions.

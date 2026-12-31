@@ -11,9 +11,9 @@ Elsewhere the worker requests Open-Meteo 15-minute precipitation totals and weat
 | Provider | Coverage | Used for | Cache / pacing | Licence / terms |
 |---|---|---|---|---|
 | [Open-Meteo](https://open-meteo.com) forecast API | Global | Temperature, feels-like, humidity, precipitation, wind speed/direction, UV, sky code, day/night, 48 h hourly forecast, 15-min precipitation, 7-day forecast, timezone | Per-place cache via `Repository` (5 min refresh rule) | CC BY 4.0; free API is **non-commercial only** (10,000 calls/day) |
-| Open-Meteo air-quality API | Global | Current US AQI (fallback when a local adapter has no air quality) | Per-place cache | Same as above |
+| Open-Meteo air-quality API | Global | Current US AQI plus PM2.5, PM10, NO₂, O₃, SO₂ and CO (fallback when a local adapter has no air quality) | Per-place cache | Same as above |
 | Open-Meteo geocoding API | Global | Place search (top 8 results, `language=en`) | 350 ms debounce in `PlaceSearch` | Same as above |
-| [data.gov.sg](https://data.gov.sg) v2 real-time APIs | Singapore (`lat 1.15..1.50`, `lon 103.55..104.10`) | Station readings (temp, rainfall, humidity, wind), regional 24h PSI, 2-hour area forecast, 24-hour regional periods, 4-day outlook | Shared in-memory snapshots + 450 ms mutex pacing + 15 s failure cooldown | Singapore Open Data Licence |
+| [data.gov.sg](https://data.gov.sg) v2 real-time APIs | Singapore (`lat 1.15..1.50`, `lon 103.55..104.10`) | Station readings (temp, rainfall, humidity, wind), regional 24h PSI and 6 pollutants (plus sub-indices), 2-hour area forecast, 24-hour regional periods, 4-day outlook | Shared in-memory snapshots + 450 ms mutex pacing + 15 s failure cooldown | Singapore Open Data Licence |
 
 ## Open-Meteo adapter (`OpenMeteo.kt`)
 
@@ -24,7 +24,7 @@ Elsewhere the worker requests Open-Meteo 15-minute precipitation totals and weat
   - `minutely_15`: `precipitation,weather_code` with `forecast_minutely_15=8`
   - `daily`: `weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset` with `forecast_days=7`. Solar times are cached separately so today's local events remain available alongside the NEA outlook.
   - `timezone=auto&timeformat=unixtime`
-- **Air quality:** `https://air-quality-api.open-meteo.com/v1/air-quality` requesting `current=us_aqi&timeformat=unixtime`.
+- **Air quality:** `https://air-quality-api.open-meteo.com/v1/air-quality` requesting `current=us_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide&timeformat=unixtime`. Values are stored in `µg/m³` except CO, which is converted from `µg/m³` to `mg/m³` (matching NEA) and marked `PollutantWindow.Current`.
 - **Geocoding:** `https://geocoding-api.open-meteo.com/v1/search?name=<query>&count=8&language=en`.
 
 ### Parsing rules and quirks
@@ -51,7 +51,7 @@ Base URL: `https://api-open.data.gov.sg/v2/real-time/api`.
 2. `rainfall` (cadence `5 min`, **scaled × `12.0`** from 5-min total mm to `mm/h`)
 3. `relative-humidity` (cadence `5 min`, unit `%`)
 4. `wind-speed` (cadence `5 min`, **scaled × `1.852`** from knots to `km/h`)
-5. `psi` (cadence `60 min`, uses `psi_twenty_four_hourly` for nearest of NEA's 5 regions)
+5. `psi` (cadence `60 min`, uses `psi_twenty_four_hourly` for nearest of NEA's 5 regions plus `pm25_twenty_four_hourly`, `pm10_twenty_four_hourly`, `no2_one_hour_max`, `o3_eight_hour_max`, `so2_twenty_four_hourly`, `co_eight_hour_max` and published sub-indices; CO values reported as `0 mg/m³` with a non-zero sub-index display as `< 1 mg/m³`)
 6. `two-hr-forecast` (nearest area forecast; valid only while `validUntil > now` and `now - updatedMs <= 30 min`)
 7. `twenty-four-hr-forecast` (period forecasts mapped to nearest of 5 region centers: `central`, `east`, `north`, `south`, `west`, keeping up to 4 future periods)
    The Regional tab keeps unexpired periods when the separate two-hour feed lapses. Umbrella advice still requires a fresh nowcast to use regional guidance, otherwise it falls back to observations and hourly forecasts.

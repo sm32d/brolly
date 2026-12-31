@@ -8,7 +8,7 @@ Native Android weather and air-quality app where each saved place is a full-scre
 - Run local JVM tests without a device: `./gradlew :app:testDebugUnitTest`
 - Never launch or use an emulator unless the user explicitly requests it. Never run connected Android tests on the user's phone. Gradle uninstalls the app and deletes its data during cleanup. Use local JVM tests, lint and the debug build for verification.
 - Lint debug build: `./gradlew :app:lintDebug`
-- Force a sky scene (debug builds only): `adb shell am start -n uk.sume.brolly/.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
+- Force a sky scene (debug builds only): `adb shell am start -n uk.sume.brolly.debug/uk.sume.brolly.MainActivity --es sky Rain --es rain 4 --ez night true` (`--es skyline tokyo` also supported)
 
 ## Rules
 - After app or widget changes, always install the verified debug build on the user's connected phone as an in-place update. Preserve app data and report whether installation succeeded.

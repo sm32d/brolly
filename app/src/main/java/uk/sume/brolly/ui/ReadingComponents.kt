@@ -1,7 +1,12 @@
 package uk.sume.brolly.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
@@ -15,9 +20,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import uk.sume.brolly.data.*
 import uk.sume.brolly.R
@@ -241,8 +248,52 @@ internal fun airBandTone(scale: String, band: AirBand): Color = when (band) {
     AirBand.Hazardous -> if (scale == "PSI") uvTones[4] else Color(0xFFBC859C)
 }
 
+private fun airAdviceRes(band: AirBand, stale: Boolean): Int = when {
+    stale -> R.string.air_advice_stale
+    band == AirBand.Good -> R.string.air_advice_good
+    band == AirBand.Moderate -> R.string.air_advice_moderate
+    band == AirBand.UnhealthyForSensitiveGroups -> R.string.air_advice_sensitive
+    band == AirBand.Unhealthy -> R.string.air_advice_unhealthy
+    band == AirBand.VeryUnhealthy -> R.string.air_advice_very_unhealthy
+    else -> R.string.air_advice_hazardous
+}
+
+private fun pollutantSymbolRes(p: Pollutant): Int = when (p) {
+    Pollutant.PM25 -> R.string.pollutant_pm25_symbol
+    Pollutant.PM10 -> R.string.pollutant_pm10_symbol
+    Pollutant.NO2 -> R.string.pollutant_no2_symbol
+    Pollutant.O3 -> R.string.pollutant_o3_symbol
+    Pollutant.SO2 -> R.string.pollutant_so2_symbol
+    Pollutant.CO -> R.string.pollutant_co_symbol
+}
+
+private fun pollutantNameRes(p: Pollutant): Int = when (p) {
+    Pollutant.PM25 -> R.string.pollutant_pm25_name
+    Pollutant.PM10 -> R.string.pollutant_pm10_name
+    Pollutant.NO2 -> R.string.pollutant_no2_name
+    Pollutant.O3 -> R.string.pollutant_o3_name
+    Pollutant.SO2 -> R.string.pollutant_so2_name
+    Pollutant.CO -> R.string.pollutant_co_name
+}
+
+private fun pollutantNoteRes(p: Pollutant): Int = when (p) {
+    Pollutant.PM25 -> R.string.pollutant_pm25_note
+    Pollutant.PM10 -> R.string.pollutant_pm10_note
+    Pollutant.NO2 -> R.string.pollutant_no2_note
+    Pollutant.O3 -> R.string.pollutant_o3_note
+    Pollutant.SO2 -> R.string.pollutant_so2_note
+    Pollutant.CO -> R.string.pollutant_co_note
+}
+
+private fun pollutantWindowRes(w: PollutantWindow): Int = when (w) {
+    PollutantWindow.Current -> R.string.pollutant_window_current
+    PollutantWindow.Hour1Max -> R.string.pollutant_window_1h
+    PollutantWindow.Hour8Max -> R.string.pollutant_window_8h
+    PollutantWindow.Hour24 -> R.string.pollutant_window_24h
+}
+
 @Composable
-private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolean) {
+private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolean, air: AirQuality? = null) {
     val stale = r.freshness(now) == Freshness.Stale
     val uv = r.kind == "uv"
     val ctx = LocalContext.current
@@ -255,14 +306,32 @@ private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolea
     val band = if (uv) uvBand(value).ordinal else ranges.indexOfFirst { it.band == airBand }
     val next = limits.getOrNull(band+1)
     val fraction = if (next == null) .5f else ((value-limits[band])/(next-limits[band])).toFloat().coerceIn(0f,1f)
+    val pollutants = if (uv) emptyList() else air?.takeIf { it.scale == r.unit }?.pollutants.orEmpty()
+    val pm25 = pollutants.firstOrNull { it.pollutant == Pollutant.PM25 }
+    val clickLabel = if (pollutants.isNotEmpty()) {
+        stringResource(R.string.explain_breakdown, title)
+    } else {
+        stringResource(R.string.explain_scale, title)
+    }
     var show by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.explain_scale, title)) { show = true }
+    Column(Modifier.fillMaxWidth().fillMaxHeight()
+        .clickable(onClickLabel = clickLabel) { show = true }
         .padding(vertical = 14.dp)) {
         MetricHeader(r.kind, title, null) { InfoMark() }
         ReadingNumber(if (uv) "%.1f".format(value) else value.toInt().toString(), stale)
         Text(labels[band].replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleSmall,
             color = if (stale) Soft else tones[band])
         ReadingSource(r, now, showSources, compactEstimate = uv)
+        if (pm25 != null) {
+            Text(
+                stringResource(R.string.pollutant_pm25_summary,
+                    stringResource(R.string.pollutant_pm25_symbol), Fmt.pollutant(ctx, pm25)),
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (stale) Faint else Soft,
+            )
+        }
+        Spacer(Modifier.weight(1f))
         BandTrack(tones, band, fraction, stale, Modifier.padding(top = 8.dp))
     }
     if (show) InfoSheet(title, { show = false }) {
@@ -280,25 +349,196 @@ private fun IndexScale(r: Reading, now: Long, title: String, showSources: Boolea
             }
             ReadingSource(r, now, true)
             BandTrack(tones, band, fraction, stale, cutout = Sheet, showAllTones = true)
-            Text(if (uv) stringResource(R.string.uv_higher) else
-                stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
+            Text(
+                if (uv) stringResource(R.string.uv_higher)
+                else stringResource(airAdviceRes(airBand ?: AirBand.Good, stale)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (!uv && stale) Soft else OnSceneSoft,
+            )
+        }
+        if (pollutants.isNotEmpty()) {
+            HorizontalDivider(color = Hair)
+            Column {
+                Text(
+                    stringResource(R.string.air_breakdown_title),
+                    Modifier.padding(bottom = 8.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = OnScene,
+                )
+                pollutants.forEachIndexed { i, p ->
+                    if (i > 0) HorizontalDivider(color = Hair)
+                    val isDriver = !stale && p.subIndex != null && value.toInt() > 0 && p.subIndex == value.toInt()
+                    PollutantRow(p, r.unit, stale, isDriver, tones[band])
+                }
+            }
         }
         HorizontalDivider(color = Hair)
-        limits.forEachIndexed { i, low ->
-            val high = limits.getOrNull(i+1)
-            val range = when {
-                high == null -> "$low+"
-                uv -> stringResource(R.string.uv_range, low, high)
-                else -> "$low–${high-1}"
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!uv) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(R.string.air_scale_title, title),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = OnScene,
+                    )
+                    Text(stringResource(R.string.air_higher), style = MaterialTheme.typography.bodyMedium, color = Soft)
+                }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RangeKey(tones[i])
-                Spacer(Modifier.width(14.dp))
-                Text(labels[i].replaceFirstChar { it.uppercase() }, Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium, color = if (i == band) OnScene else Soft,
-                    fontWeight = if (i == band) FontWeight.Bold else FontWeight.Normal)
-                Text(range, style = MaterialTheme.typography.titleSmall, color = OnScene)
+            limits.forEachIndexed { i, low ->
+                val high = limits.getOrNull(i+1)
+                val range = when {
+                    high == null -> "$low+"
+                    uv -> stringResource(R.string.uv_range, low, high)
+                    else -> "$low–${high-1}"
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RangeKey(tones[i])
+                    Spacer(Modifier.width(14.dp))
+                    Text(labels[i].replaceFirstChar { it.uppercase() }, Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, color = if (i == band) OnScene else Soft,
+                        fontWeight = if (i == band) FontWeight.Bold else FontWeight.Normal)
+                    Text(range, style = MaterialTheme.typography.titleSmall, color = OnScene)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PollutantRow(
+    p: PollutantReading,
+    scale: String,
+    stale: Boolean,
+    isDriver: Boolean,
+    driverTone: Color,
+) {
+    val ctx = LocalContext.current
+    val calm = uk.sume.brolly.ui.scene.rememberReducedMotion()
+    val stack = LocalDensity.current.fontScale > 1.25f
+    var expanded by remember(p.pollutant) { mutableStateOf(false) }
+    val stateText = stringResource(if (expanded) R.string.expanded else R.string.collapsed)
+    val symbol = stringResource(pollutantSymbolRes(p.pollutant))
+    val name = stringResource(pollutantNameRes(p.pollutant))
+    val window = stringResource(pollutantWindowRes(p.window))
+    val number = Fmt.pollutantNumber(p)
+    val unit = Fmt.pollutantUnit(p)
+    val subBand = p.subIndex?.let { AirQuality(it, scale, "", 0L).band() }
+    val meta = buildAnnotatedString {
+        append(window)
+        if (p.subIndex != null) {
+            append(" · ")
+            append(stringResource(R.string.pollutant_sub_index, p.subIndex))
+        }
+        if (isDriver) {
+            append(" · ")
+            withStyle(SpanStyle(color = driverTone, fontWeight = FontWeight.SemiBold)) {
+                append(stringResource(R.string.pollutant_driver))
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { stateDescription = stateText }
+                .heightIn(min = 56.dp)
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(
+                            color = if (stale) Faint else OnScene,
+                            fontWeight = FontWeight.SemiBold,
+                        )) { append(symbol) }
+                        withStyle(SpanStyle(color = Soft)) {
+                            append(" · ")
+                            append(name)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(meta, style = MaterialTheme.typography.labelMedium, color = if (stale) Faint else Soft)
+                if (stack) {
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = if (stale) Faint else OnScene, fontWeight = FontWeight.SemiBold)) {
+                                append(number)
+                            }
+                            append(" ")
+                            withStyle(SpanStyle(color = Soft)) { append(unit) }
+                        },
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    )
+                }
+            }
+            if (!stack) {
+                Column(
+                    Modifier.padding(start = 12.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        number,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (stale) Faint else OnScene,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        unit,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (stale) Faint else Soft,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            GlyphIcon(
+                Glyph.ChevronUp,
+                Soft,
+                Modifier.graphicsLayer { rotationZ = if (expanded) 0f else 180f },
+                16.dp,
+            )
+        }
+        val detail: @Composable () -> Unit = {
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(pollutantNoteRes(p.pollutant)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Soft,
+                )
+                if (p.subIndex != null && subBand != null) {
+                    val bandWord = airLabel(ctx, subBand).replaceFirstChar { it.uppercase() }
+                    val tone = if (stale) Soft else airBandTone(scale, subBand)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).background(tone, RoundedCornerShape(4.dp)))
+                        Text(
+                            stringResource(R.string.pollutant_sub_index_band, p.subIndex, bandWord, scale),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Soft,
+                        )
+                    }
+                }
+            }
+        }
+        if (calm) {
+            if (expanded) detail()
+        } else {
+            AnimatedVisibility(
+                expanded,
+                enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+            ) { detail() }
         }
     }
 }
@@ -384,9 +624,10 @@ private fun MetricHeader(kind: String, title: String, bearing: Int?, trailing: @
 internal fun ReadingSummary(
     r: Reading, title: String, value: String, now: Long, showSources: Boolean, note: String?,
     bearing: Int?, direction: String?, directionSource: String?, chooseLabel: String?, onChoose: () -> Unit,
+    air: AirQuality? = null,
 ) {
     if (r.kind == "air" || r.kind == "uv") {
-        IndexScale(r, now, title, showSources)
+        IndexScale(r, now, title, showSources, air = air)
         return
     }
     val action = if (chooseLabel == null) Modifier else Modifier.clickable(

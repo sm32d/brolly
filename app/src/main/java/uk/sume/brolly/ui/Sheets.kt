@@ -200,7 +200,7 @@ internal fun LazyListScope.details(
                         androidx.compose.runtime.key(kind) {
                             Box(Modifier.weight(1f).background(if (highlight == kind) Coral.copy(alpha = .16f) else Color.Transparent)) {
                                 ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin,
-                                    showSources, weather.takeIf { kind == "wind" })
+                                    showSources, weather.takeIf { kind == "wind" }, weather.air.takeIf { kind == "air" })
                             }
                         }
                     }
@@ -292,7 +292,7 @@ private fun readingValue(ctx: android.content.Context, r: Reading): String = whe
 @Composable
 private fun ReadingGroup(
     placeId: String, kind: String, rows: List<Reading>, pinned: String?,
-    onPin: (String, String) -> Unit, showSources: Boolean, wind: PlaceWeather?,
+    onPin: (String, String) -> Unit, showSources: Boolean, wind: PlaceWeather?, air: AirQuality? = null,
 ) {
     val ctx = LocalContext.current
     val now = rememberNow()
@@ -319,7 +319,7 @@ private fun ReadingGroup(
     val chooseLabel = if (canChoose) stringResource(R.string.show_stations, rows.size) else null
     ReadingSummary(primary, label, readingValue(ctx, primary), now, showSources,
         if (pinLost) stringResource(R.string.pin_unavailable) else null,
-        bearing, direction, directionSource, chooseLabel, onChoose = { open = true })
+        bearing, direction, directionSource, chooseLabel, onChoose = { open = true }, air = air)
 
     if (!open || !canChoose) return
     val nearest = rows.filter { it.distanceKm != null }.minByOrNull { it.distanceKm!! }

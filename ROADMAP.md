@@ -68,13 +68,14 @@ reach you without opening the app.
 - **Next:** **Severe weather alerts** from verified official feeds where
   available. See [coverage research](docs/severe-weather-feeds.md).
 
-## Phase 3 — Air quality depth
+## Phase 3 — Air quality depth *(implemented, pending release)*
 
-- **Per-pollutant breakdown** (PM2.5, PM10, NO2, SO2, O3, CO). Singapore's PSI
-  feed already carries these values and the app currently discards them; the
-  global Open-Meteo air-quality call will be extended to match.
-- Pollutant rows inside the existing air-quality sheet, with health-sensitive
-  copy for the asthma/allergy audience.
+- **Per-pollutant breakdown** (PM2.5, PM10, NO₂, O₃, SO₂, CO) pulled from
+  Singapore's existing PSI feed (including published sub-indices and the main
+  driver) and Open-Meteo's extended air-quality call globally.
+- PM2.5 glance summary on the Air quality tile, plus expandable pollutant rows,
+  averaging windows, and health-sensitive guidance for asthma, allergy and
+  heart/lung audiences inside the air-quality sheet.
 
 ## Phase 4 — Simplified Chinese
 

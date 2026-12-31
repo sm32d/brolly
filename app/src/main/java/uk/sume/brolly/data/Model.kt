@@ -78,8 +78,30 @@ data class DayPoint(
 @Serializable
 data class OutlookPeriod(val startMs: Long, val endMs: Long, val text: String, val wet: Boolean)
 
+enum class Pollutant { PM25, PM10, NO2, O3, SO2, CO }
+
+/** Averaging window reported by the source; never conflate hourly model values with 24h means. */
+enum class PollutantWindow { Current, Hour1Max, Hour8Max, Hour24 }
+
 @Serializable
-data class AirQuality(val value: Int, val scale: String, val source: String, val observedAtMs: Long)
+data class PollutantReading(
+    val pollutant: Pollutant,
+    /** Stored in µg/m³ for PM2.5, PM10, NO₂, O₃ and SO₂; mg/m³ for CO. */
+    val value: Double,
+    val unit: String,
+    val window: PollutantWindow = PollutantWindow.Current,
+    /** Official regional sub-index when published by the source (e.g. NEA PSI sub-index). */
+    val subIndex: Int? = null,
+)
+
+@Serializable
+data class AirQuality(
+    val value: Int,
+    val scale: String,
+    val source: String,
+    val observedAtMs: Long,
+    val pollutants: List<PollutantReading> = emptyList(),
+)
 
 @Serializable
 data class SunTimes(val date: String, val riseMs: Long?, val setMs: Long?)

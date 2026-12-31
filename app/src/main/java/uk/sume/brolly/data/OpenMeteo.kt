@@ -140,12 +140,39 @@ object OpenMeteo {
     }
 
     suspend fun usAqi(p: Place): AirQuality? = runCatching {
-        val url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}&current=us_aqi&timeformat=unixtime"
-        val cur = json.parseToJsonElement(Http.get(url)).jsonObject["current"]!!.jsonObject
+        val url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${p.lat}&longitude=${p.lon}" +
+            "&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide&timeformat=unixtime"
+        parseAirQuality(Http.get(url))
+    }.getOrNull()
+
+    internal fun parseAirQuality(body: String): AirQuality? {
+        val root = json.parseToJsonElement(body).jsonObject
+        val cur = root["current"]?.jsonObject ?: return null
+        val units = root["current_units"]?.jsonObject
         val v = cur["us_aqi"]?.jsonPrimitive?.intOrNull ?: return null
         val t = (cur["time"]?.jsonPrimitive?.longOrNull ?: 0L) * 1000
-        AirQuality(v, "AQI", "Open-Meteo", t)
-    }.getOrNull()
+
+        fun pollutant(pollutant: Pollutant, key: String, toMg: Boolean = false): PollutantReading? {
+            val raw = cur[key]?.jsonPrimitive?.doubleOrNull?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
+            if (toMg) {
+                val u = units?.get(key)?.jsonPrimitive?.content.orEmpty()
+                val isMicro = u.isEmpty() || u.startsWith("μ") || u.startsWith("µ") || u.startsWith("ug")
+                val mg = if (isMicro) raw / 1000.0 else raw
+                return PollutantReading(pollutant, mg, "mg/m³", PollutantWindow.Current)
+            }
+            return PollutantReading(pollutant, raw, "µg/m³", PollutantWindow.Current)
+        }
+
+        val pollutants = listOfNotNull(
+            pollutant(Pollutant.PM25, "pm2_5"),
+            pollutant(Pollutant.PM10, "pm10"),
+            pollutant(Pollutant.NO2, "nitrogen_dioxide"),
+            pollutant(Pollutant.O3, "ozone"),
+            pollutant(Pollutant.SO2, "sulphur_dioxide"),
+            pollutant(Pollutant.CO, "carbon_monoxide", toMg = true),
+        )
+        return AirQuality(v, "AQI", "Open-Meteo", t, pollutants)
+    }
 
     suspend fun search(query: String): List<Place> {
         if (query.isBlank()) return emptyList()

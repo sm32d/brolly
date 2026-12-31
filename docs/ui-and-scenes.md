@@ -26,7 +26,7 @@ HomeFeed (HorizontalPager)
 ```
 
 - **Settings (`SettingsScreen.kt`)** fades the active sky into a solid background. Rain alerts opens a per-place screen. Units, motion and widget refresh show the current value and open single-choice sheets. About and data sources lists providers, licence and version.
-- **Info modals (`ReadingComponents.kt`):** `InfoSheet` wraps Material 3 `ModalBottomSheet` for `RangeHelp` (temperature range bar legend), `ReadingsInfo` (freshness icon key and active data sources), and `IndexScale` breakdowns (Air quality / UV bands).
+- **Info modals (`ReadingComponents.kt`):** `InfoSheet` wraps Material 3 `ModalBottomSheet` for `RangeHelp` (temperature range bar legend), `ReadingsInfo` (freshness icon key and active data sources), and `IndexScale` breakdowns (UV bands, plus Air quality with health-sensitive guidance and expandable per-pollutant rows).
 - **Share:** Formats `R.string.share_text` (`"<name>: <temp>°, <headline> (via Brolly)"`) and launches Android's `ACTION_SEND` chooser.
 
 ## Visual system and tokens
@@ -91,5 +91,5 @@ Debug builds only (`MainActivity` checks `FLAG_DEBUGGABLE`):
 
 Example:
 ```bash
-adb shell am start -n uk.sume.brolly/.MainActivity --es sky Thunder --es rain 5 --ez night true --es skyline tokyo
+adb shell am start -n uk.sume.brolly.debug/uk.sume.brolly.MainActivity --es sky Thunder --es rain 5 --ez night true --es skyline tokyo
 ```
