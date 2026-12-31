@@ -21,7 +21,7 @@ HomeFeed (HorizontalPager)
         └── Details (LazyListScope.details)
               ├── Place headline and share action
               ├── Daily forecast rows with proportional TemperatureTrack bars + RangeHelp InfoSheet
-              ├── Daylight today (Open-Meteo sunrise and sunset in local time, daylight arc and countdown)
+              ├── Daylight (Open-Meteo sunrise and sunset in local time, 24-hour horizon wave, total duration, and countdown)
               └── Readings grid (tap to choose a station in a bottom sheet, Air/UV IndexScale + InfoSheet, Show sources switch in ReadingsInfo)
 ```
 
@@ -71,7 +71,7 @@ Every skyline is drawn procedurally using the `Pen` coordinate helper (origin at
 
 ## Daylight and wind (`ForecastGraphics.kt`)
 
-The daylight arc uses elapsed time between local sunrise and sunset. At night the moon is decorative and the countdown uses the next available sunrise. The 24dp wind needle points downwind. “From” names the origin. The speed may come from a pinned station, so the direction estimate carries its own source and age.
+The daylight card draws a 24-hour cosine solar-elevation wave crossing a dashed horizon line at the place's local sunrise and sunset. By day the sun glows coral above the horizon; at night a muted hollow sun sits below the horizon instead of a decorative moon. The heading shows total daylight length (plus `Open-Meteo` when sources are shown), and the countdown tracks remaining daylight or the next available sunrise. The 24dp wind needle points downwind. “From” names the origin. The speed may come from a pinned station, so the direction estimate carries its own source and age.
 
 ## Custom glyphs (`Glyphs.kt`)
 

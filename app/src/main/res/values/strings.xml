@@ -229,7 +229,10 @@
     </string-array>
     <string name="sunrise">Sunrise</string>
     <string name="sunset">Sunset</string>
-    <string name="daylight_title">Daylight today</string>
+    <string name="daylight_title">Daylight</string>
+    <string name="daylight_meta_with_source">%1$s · %2$s</string>
+    <string name="daylight_sun_above">Sun above the horizon</string>
+    <string name="daylight_sun_below">Sun below the horizon</string>
     <string name="daylight_left">%1$s of daylight left</string>
     <string name="until_sunrise">Sunrise in %1$s</string>
     <string name="daylight_duration">%1$d h %2$d min</string>
