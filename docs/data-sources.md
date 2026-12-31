@@ -56,6 +56,7 @@ Base URL: `https://api-open.data.gov.sg/v2/real-time/api`.
 7. `twenty-four-hr-forecast` (period forecasts mapped to nearest of 5 region centers: `central`, `east`, `north`, `south`, `west`, keeping up to 4 future periods)
    The Regional tab keeps unexpired periods when the separate two-hour feed lapses. Umbrella advice still requires a fresh nowcast to use regional guidance, otherwise it falls back to observations and hourly forecasts.
 8. `four-day-outlook` (daily highs/lows, sky, and NEA summary line)
+9. `pm25` (hourly regional `pm25_one_hourly` in µg/m³)
 
 For each station-based kind, the adapter keeps the **3 nearest stations** plus any user-pinned station (`p.pinned[kind]`).
 
@@ -109,6 +110,8 @@ Additional freshness checks:
 | Hazardous / Extreme | `301+` | `301+` | `11+` |
 
 The [NEA PSI](https://www.nea.gov.sg/our-services/pollution-control/air-pollution/faqs) has five categories, while [US AQI](https://www.airnow.gov/aqi/aqi-basics/) has six. Use the actual reading scale, including Open-Meteo AQI when PSI is unavailable, not the place’s country.
+
+Singapore’s [hourly PM2.5 feed](https://data.gov.sg/datasets/d_e1058d6974c877257e32048ab128ad83/view) uses its own region metadata and observation time. It is cached as a separate `pm25` reading even when PSI is unavailable. A partial refresh retains the newer usable observation at the same coordinates. The home and Readings tiles share the hourly freshness check. The 24-hour PM2.5 sub-index stays in the PSI breakdown. The hourly bands and activity guidance follow [Singapore MOH](https://www.moh.gov.sg/others/haze/).
 
 ## Display-only unit conversion (`Fmt`)
 

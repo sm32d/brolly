@@ -31,6 +31,7 @@ Thumbs.db
 .impeccable/config.local.json
 /.agents/skills/impeccable/
 /.agents/skills/agent-ready/
+/.agents/skills/unslop/
 /.codex/
 /AUDIT.md
 /store/Brolly-Play.zip

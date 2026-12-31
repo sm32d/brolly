@@ -1,6 +1,13 @@
 package uk.sume.brolly.ui
 
 import uk.sume.brolly.data.active
+import uk.sume.brolly.data.hourlyPm25
+import uk.sume.brolly.data.pm25Log
+import uk.sume.brolly.data.pm25Status
+import uk.sume.brolly.data.Singapore
+import uk.sume.brolly.BuildConfig
+import uk.sume.brolly.data.pm25Band
+import uk.sume.brolly.data.Pm25Band
 import uk.sume.brolly.data.isToday
 
 import android.content.Context
@@ -16,7 +23,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -51,7 +59,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material3.Text
 import android.net.ConnectivityManager
 import android.net.Network
@@ -257,12 +265,25 @@ private fun PlacePage(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         LaunchedEffect(highlight) {
             if (highlight != null) {
-                kotlinx.coroutines.delay(1800)
+                kotlinx.coroutines.delay(800)
                 highlight = null
             }
         }
         val columns = if (maxWidth >= 48.dp + 304.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
-        val rows = remember(w?.readings, columns) { readingRows(w?.readings.orEmpty().map { it.kind }, columns) }
+        val now = rememberNow()
+        val hourlyPm25 = w?.readings?.hourlyPm25(now)
+        val hasHourlyPm25 = hourlyPm25 != null
+        if (BuildConfig.DEBUG && settled && w != null && Singapore.covers(place)) {
+            LaunchedEffect(w.fetchedAtMs, hasHourlyPm25, state.failed) {
+                pm25Log {
+                    "tile visible=$hasHourlyPm25 ${w.readings.pm25Status(now)} " +
+                        "weatherCacheAgeSec=${(now - w.fetchedAtMs) / 1000} refreshFailed=${state.failed}"
+                }
+            }
+        }
+        val rows = remember(w?.readings, columns, hasHourlyPm25) {
+            readingRows(w?.readings.orEmpty().map { it.kind }, columns, hasHourlyPm25)
+        }
         val viewportHeight = maxHeight
         val heightPx = with(LocalDensity.current) { maxHeight.toPx() }
         var forecastRequest by remember(place.id) { androidx.compose.runtime.mutableStateOf<ForecastRequest?>(null) }
@@ -357,6 +378,7 @@ private fun PlacePage(
                             forecastRequest, place, w, nextName, onNext, prevName, onPrev,
 
                             showAge = state.failed || offline,
+                            hourlyPm25 = hourlyPm25,
                             onReadings = { kind ->
                                 // The heading and bottom spacer surround the reading rows.
                                 val heading = list.layoutInfo.totalItemsCount - rows.size - 2
@@ -403,6 +425,7 @@ private fun Info(
     onPrev: () -> Unit,
     showAge: Boolean,
     onDetails: () -> Unit,
+    hourlyPm25: Reading?,
     onReadings: (String?) -> Unit,
     modifier: Modifier,
 ) {
@@ -474,12 +497,25 @@ private fun Info(
         HomeForecast(w, now, forecastRequest)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp, end = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (air != null) {
-                // No age in the pill: it pushed Rain onto its own row, and the age is in the readings.
-                Chip(stringResource(R.string.chip_air, air.scale, air.value), urgent = air.value > 100) { onReadings("air") }
+            if (hourlyPm25 != null) {
+                val band = pm25Band(hourlyPm25.value)
+                Chip(
+                    label = stringResource(R.string.pollutant_pm25_symbol),
+                    value = Fmt.hourlyPm25Number(hourlyPm25),
+                    urgent = band == Pm25Band.High || band == Pm25Band.VeryHigh,
+                    description = stringResource(R.string.chip_pm25_description,
+                        Fmt.hourlyPm25(ctx, hourlyPm25), stringResource(pm25BandLabelRes(band))),
+                ) { onReadings("pm25") }
             }
-            w.uv?.takeIf { w.active("uv", now) }?.let { Chip(stringResource(R.string.chip_uv, uvLabel(ctx, uvBand(it)))) { onReadings("uv") } }
-            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != uk.sume.brolly.data.Sky.Snow) Chip(stringResource(R.string.chip_rain, Fmt.rain(ctx, w.rainMmH))) { onReadings("rain") }
+            if (air != null) {
+                Chip(air.scale, air.value.toString(), urgent = air.value > 100) { onReadings("air") }
+            }
+            w.uv?.takeIf { w.active("uv", now) }?.let {
+                Chip(stringResource(R.string.chip_uv), uvLabel(ctx, uvBand(it))) { onReadings("uv") }
+            }
+            if (w.rainMmH >= 0.1 && w.active("rain", now) && w.sky != Sky.Snow) {
+                Chip(stringResource(R.string.chip_rain), Fmt.rain(ctx, w.rainMmH)) { onReadings("rain") }
+            }
         }
         SourceSummary(w, now) { onReadings(null) }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -572,29 +608,45 @@ private fun Hint(text: String, glyph: Glyph, onClick: () -> Unit, leading: Boole
 }
 
 @Composable
-private fun Chip(text: String, urgent: Boolean = false, onClick: () -> Unit) {
+private fun Chip(
+    label: String, value: String, urgent: Boolean = false,
+    description: String = "$label $value", onClick: () -> Unit,
+) {
+    val leading = RoundedCornerShape(100.dp, 5.dp, 5.dp, 100.dp)
+    val trailing = RoundedCornerShape(5.dp, 100.dp, 100.dp, 5.dp)
+    val edge = if (urgent) Coral.copy(alpha = .45f) else Color.White.copy(alpha = .18f)
+    val ink = if (urgent) Color(0xFFFFB59D) else OnScene
+    val style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
+
+    // Both segments share a ripple, a single accessibility label and one 48dp target.
     Box(
-        Modifier.clip(RoundedCornerShape(18.dp))
+        Modifier.clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_open_readings), onClick = onClick)
             .heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            // Tonal, not solid coral: coral is for things you can press, and a filled pill
-            // out-shouted the temperature. The dot carries the urgency.
-            color = if (urgent) Color(0xFF3A1E14).copy(alpha = 0.88f) else Color(0xFF05060F).copy(alpha = 0.34f),
-            border = BorderStroke(1.dp, if (urgent) Coral.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.22f)),
+        Row(
+            Modifier.height(IntrinsicSize.Min).clearAndSetSemantics { contentDescription = description },
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                Modifier.fillMaxHeight()
+                    .background(if (urgent) Color(0xDF3A1E14) else Color(0x6605060F), leading)
+                    .border(1.dp, edge, leading)
+                    .padding(start = 11.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (urgent) Box(
-                    Modifier.padding(end = 7.dp).size(7.dp).clip(CircleShape).background(Color(0xFFFF8A66)),
-                )
-                Text(text, style = MaterialTheme.typography.labelLarge,
-                    color = if (urgent) Color(0xFFFFB59D) else OnScene)
+                if (urgent) Box(Modifier.padding(end = 6.dp).size(7.dp).background(Coral, CircleShape))
+                Text(label, style = style, color = if (urgent) ink else OnSceneSoft)
+            }
+            Box(
+                Modifier.fillMaxHeight().widthIn(min = 34.dp)
+                    .background(if (urgent) Color(0xEA592C20) else Color(0xCC34394D), trailing)
+                    .border(1.dp, edge, trailing)
+                    .padding(start = 8.dp, end = 11.dp, top = 7.dp, bottom = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(value, style = style, fontWeight = FontWeight.SemiBold, color = ink)
             }
         }
     }

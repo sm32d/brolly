@@ -10,6 +10,8 @@ import uk.sume.brolly.data.PlaceSearch
 import uk.sume.brolly.data.Place
 import uk.sume.brolly.data.Repository
 import uk.sume.brolly.data.Singapore
+import uk.sume.brolly.data.pm25Failure
+import uk.sume.brolly.data.pm25Log
 import uk.sume.brolly.data.regionalPeriods
 import uk.sume.brolly.data.hasFreshNowcast
 import kotlinx.coroutines.flow.first
@@ -234,10 +236,14 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val place = replacement ?: _places.value.firstOrNull { it.id == placeId } ?: return
         val now = System.currentTimeMillis()
         val ageMs = _states.value[placeId]?.weather?.let { now - it.fetchedAtMs } ?: Long.MAX_VALUE
-        if (!force && replacement == null && ageMs in 0L until 5 * 60_000L) return
+        if (!force && replacement == null && ageMs in 0L until 5 * 60_000L) {
+            if (Singapore.covers(place)) pm25Log { "refresh skipped weatherCacheAgeSec=${ageMs / 1000}" }
+            return
+        }
         val attemptedAt = SystemClock.elapsedRealtime()
         val elapsed = lastTry[placeId]?.let { attemptedAt - it } ?: Long.MAX_VALUE
         if (elapsed in 0L until 20_000L) {
+            if (Singapore.covers(place)) pm25Log { "refresh throttled remainingMs=${20_000L - elapsed}" }
             if (feedback && force)
                 android.widget.Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.checked_seconds, elapsed / 1000), android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -250,6 +256,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             if (versions[placeId] != version) return@task
             val began = SystemClock.elapsedRealtime()
             val result = runCatching { access.refresh(place) { versions[placeId] == version } }
+            if (Singapore.covers(place)) result.onFailure { pm25Log { "refresh failure cause=${it.pm25Failure()}" } }
             if (result.isFailure) delay((700L - (SystemClock.elapsedRealtime() - began)).coerceAtLeast(0L))
             if (versions[placeId] != version) return@task
             val weather = result.getOrNull()

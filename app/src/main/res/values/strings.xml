@@ -33,9 +33,9 @@
     <string name="uv_extreme">extreme</string>
 
     <!-- chips -->
-    <string name="chip_air">%1$s %2$d</string>
-    <string name="chip_uv">UV %1$s</string>
-    <string name="chip_rain">Rain %1$s</string>
+    <string name="chip_pm25_description">1-hour PM2.5, %1$s, %2$s</string>
+    <string name="chip_uv">UV</string>
+    <string name="chip_rain">Rain</string>
     <string name="chip_wind">Wind %1$d km/h</string>
     <string name="chip_humidity">Humidity %1$d%%</string>
 
@@ -302,6 +302,9 @@
     <string name="local_conditions">Local conditions</string>
     <string name="air_sun">Air &amp; sun</string>
     <string name="psi_daily">24-hour PSI</string>
+    <string name="pm25_hourly">1h PM2.5</string>
+    <string name="pm25_hourly_title">1-hour PM2.5</string>
+    <string name="pm25_daily_title">24-hour PM2.5</string>
     <string name="us_aqi">US AQI</string>
     <string name="pin_unavailable">Preferred station unavailable</string>
     <string name="temperature_range">Temperature range</string>
@@ -319,7 +322,19 @@
     <string name="air_scale_title">%1$s scale</string>
     <string name="explain_breakdown">View %1$s breakdown</string>
     <string name="air_advice_stale">Check for a newer update before planning strenuous outdoor activity.</string>
-    <string name="air_advice_good">Comfortable for outdoor activity, including for people with asthma or sensitive airways.</string>
+    <string name="air_advice_psi">PSI reflects the past 24 hours. Check 1-hour PM2.5 for outdoor plans right now.</string>
+    <string name="air_advice_psi_moderate">PSI reflects the past 24 hours. Acceptable for most people; if you are sensitive, check 1-hour PM2.5 before heading out.</string>
+    <string name="pm25_band_normal">normal</string>
+    <string name="pm25_band_elevated">elevated</string>
+    <string name="pm25_band_high">high</string>
+    <string name="pm25_band_very_high">very high</string>
+    <string name="pm25_advice_normal">Normal outdoor activities. Suitable for most people right now.</string>
+    <string name="pm25_advice_elevated">For the next hour, reduce strenuous outdoor activity. Children, older adults, pregnant people and anyone with heart or lung conditions should avoid strenuous outdoor activity.</string>
+    <string name="pm25_advice_high">For the next hour, avoid strenuous outdoor activity. Children, older adults, pregnant people and anyone with heart or lung conditions should avoid all outdoor activity.</string>
+    <string name="pm25_advice_very_high">For the next hour, keep time outdoors to a minimum. Children, older adults, pregnant people and anyone with heart or lung conditions should avoid all outdoor activity.</string>
+    <string name="pm25_scale_note">Use this reading for immediate outdoor plans. For the day ahead, check the 24-hour PSI forecast.</string>
+    <string name="pollutant_pm25_daily_note">Smoothed over 24 hours, so sudden haze or clearing shows up in 1-hour PM2.5 first. Often rises during haze and can trigger asthma.</string>
+    <string name="air_advice_good">Air pollution is low and poses little risk for most people.</string>
     <string name="air_advice_moderate">Acceptable for most people. If you are sensitive to air pollution, watch for coughing or shortness of breath.</string>
     <string name="air_advice_sensitive">People with asthma, heart or lung conditions, children and older adults should limit prolonged outdoor exertion.</string>
     <string name="air_advice_unhealthy">Reduce prolonged or strenuous outdoor activity. People with asthma, heart or lung conditions should avoid it.</string>
@@ -332,18 +347,19 @@
     <string name="pollutant_so2_symbol">SO₂</string>
     <string name="pollutant_co_symbol">CO</string>
     <string name="pollutant_pm25_name">Fine particles</string>
-    <string name="pollutant_pm10_name">Coarse particles</string>
+    <string name="pollutant_pm10_name">Inhalable particles</string>
     <string name="pollutant_no2_name">Nitrogen dioxide</string>
     <string name="pollutant_o3_name">Ozone</string>
     <string name="pollutant_so2_name">Sulphur dioxide</string>
     <string name="pollutant_co_name">Carbon monoxide</string>
     <string name="pollutant_pm25_note">Tiny dust and smoke particles that reach deep into the lungs. Often rises during haze and can trigger asthma.</string>
-    <string name="pollutant_pm10_note">Coarser dust, pollen and smoke particles. Higher levels can irritate eyes, nose and throat.</string>
+    <string name="pollutant_pm10_note">Particles up to 10 micrometres across, including the fine particles counted in PM2.5. Higher levels can irritate the eyes, nose and throat.</string>
     <string name="pollutant_no2_note">Gas mainly from traffic and fuel burning. Higher levels can inflame airways and worsen asthma.</string>
     <string name="pollutant_o3_note">Ground-level gas formed in sunlight from traffic fumes. Peaks in warm afternoons and can irritate breathing.</string>
     <string name="pollutant_so2_note">Gas from industry and fuel burning. Can cause airway irritation, especially for people with asthma.</string>
     <string name="pollutant_co_note">Odourless gas from incomplete fuel burning. Usually low outdoors; affects oxygen transport at high levels.</string>
     <string name="pollutant_window_current">Hourly estimate</string>
+    <string name="pollutant_window_1h_avg">1h avg</string>
     <string name="pollutant_window_1h">1h max</string>
     <string name="pollutant_window_8h">8h max</string>
     <string name="pollutant_window_24h">24h avg</string>

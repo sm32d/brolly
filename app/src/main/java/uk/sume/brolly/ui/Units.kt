@@ -1,9 +1,11 @@
 package uk.sume.brolly.ui
 
 import android.content.Context
+import java.util.Locale
 import uk.sume.brolly.R
 import uk.sume.brolly.data.Pollutant
 import uk.sume.brolly.data.PollutantReading
+import uk.sume.brolly.data.Reading
 import uk.sume.brolly.data.RainUnit
 import uk.sume.brolly.data.TempUnit
 import uk.sume.brolly.data.UserSettings
@@ -49,18 +51,23 @@ object Fmt {
     }
 
     /** Formats a pollutant concentration without implying precision the upstream feed did not report. */
-    fun pollutantNumber(p: PollutantReading): String = when {
+    fun pollutantNumber(p: PollutantReading, locale: Locale = Locale.getDefault()): String = when {
         p.pollutant == Pollutant.CO && p.value == 0.0 && (p.subIndex ?: 0) > 0 -> "< 1"
-        p.pollutant == Pollutant.CO && p.value >= 10.0 -> "%.0f".format(p.value)
-        p.pollutant == Pollutant.CO && p.value > 0.0 && p.value < 1.0 -> "%.2f".format(p.value)
+        p.pollutant == Pollutant.CO && p.value >= 10.0 -> "%.0f".format(locale, p.value)
+        p.pollutant == Pollutant.CO && p.value > 0.0 && p.value < 1.0 -> "%.2f".format(locale, p.value)
         p.pollutant == Pollutant.CO && p.value == 0.0 -> "0"
-        p.pollutant == Pollutant.CO -> "%.1f".format(p.value)
-        p.value >= 100.0 || p.value % 1.0 == 0.0 -> "%.0f".format(p.value)
-        else -> "%.1f".format(p.value)
+        p.pollutant == Pollutant.CO -> "%.1f".format(locale, p.value)
+        p.value >= 100.0 || p.value % 1.0 == 0.0 -> "%.0f".format(locale, p.value)
+        else -> "%.1f".format(locale, p.value)
     }
 
     fun pollutantUnit(p: PollutantReading): String =
         if (p.unit == "mg/m³") "mg/m³" else "µg/m³"
+
+    fun hourlyPm25Number(reading: Reading): String = "%d".format(reading.value.roundToInt())
+
+    fun hourlyPm25(ctx: Context, reading: Reading): String =
+        ctx.getString(R.string.with_unit, hourlyPm25Number(reading), reading.unit)
 
     fun pollutant(ctx: Context, p: PollutantReading): String =
         ctx.getString(R.string.with_unit, pollutantNumber(p), pollutantUnit(p))

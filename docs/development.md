@@ -17,6 +17,12 @@ From `gradle/wrapper/gradle-wrapper.properties`, `gradle/libs.versions.toml`, an
 
 Key Gradle flags in `gradle.properties`: `kotlin.code.style=official`, `android.nonTransitiveRClass=true`, `org.gradle.parallel=true`, `org.gradle.caching=true`.
 
+## Hourly PM2.5 diagnostics
+
+In Brolly Debug, run `adb logcat -d -s BrollyPM25:D` soon after the tile disappears. Omit `-d` to watch a refresh. Logcat rotates, so capture the entries before restarting the phone.
+
+Look for `HTTP 429` on a feed attempt and check whether the retry succeeded. A local refresh throttle or feed cooldown alone does not establish rate limiting. The merge reports incoming, cached and selected freshness. The tile entry reports the final visibility for the settled page. Shared feed requests can serve multiple places. Logs omit location identifiers, coordinates, readings and raw responses.
+
 ## Local setup and commands
 
 Create `local.properties` (git-ignored) pointing to your Android SDK if Android Studio has not created it:

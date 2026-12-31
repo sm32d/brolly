@@ -26,7 +26,8 @@ HomeFeed (HorizontalPager)
 ```
 
 - **Settings (`SettingsScreen.kt`)** fades the active sky into a solid background. Rain alerts opens a per-place screen. Units, motion and widget refresh show the current value and open single-choice sheets. About and data sources lists providers, licence and version.
-- **Info modals (`ReadingComponents.kt`):** `InfoSheet` wraps Material 3 `ModalBottomSheet` for `RangeHelp` (temperature range bar legend), `ReadingsInfo` (freshness icon key and active data sources), and `IndexScale` breakdowns (UV bands, plus Air quality with health-sensitive guidance and expandable per-pollutant rows).
+- **Hero chips:** PM2.5, PSI or AQI, UV and rain each pair a muted label with a semibold value across a 2dp gap. Each pair shares a single 48dp tap target and scrolls to its reading. The destination icon and heading briefly turn coral. Reduced motion skips the icon scaling and colour transitions. Fresh Singapore PM2.5 appears first. Its screen-reader label and Readings tile include the averaging window, units and band.
+- **Info modals (`ReadingComponents.kt`):** `InfoSheet` wraps Material 3 `ModalBottomSheet` for `RangeHelp` (temperature range bar legend), `ReadingsInfo` (freshness icon key and active data sources), `HourlyPm25Tile` (Singapore's separate **1h PM2.5** tile and 4-band scale beside **24h PSI**, with **UV index** spanning full width below), and `IndexScale` breakdowns (UV bands, plus Air quality with health-sensitive guidance and expandable per-pollutant rows).
 - **Share:** Formats `R.string.share_text` (`"<name>: <temp>°, <headline> (via Brolly)"`) and launches Android's `ACTION_SEND` chooser.
 
 ## Visual system and tokens

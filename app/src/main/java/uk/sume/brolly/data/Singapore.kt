@@ -13,6 +13,7 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonArray
@@ -85,7 +86,9 @@ object Singapore {
 
     private suspend fun getShared(path: String): String =
         requests.computeIfAbsent(path) { Mutex() }.withLock {
-            check(retryDelayMs(failed[path], android.os.SystemClock.elapsedRealtime()) == 0L)
+            val waitMs = retryDelayMs(failed[path], android.os.SystemClock.elapsedRealtime())
+            if (path == "pm25" && waitMs > 0) pm25Log { "feed cooldown remainingMs=$waitMs" }
+            check(waitMs == 0L)
             try {
                 download(path)
             } catch (e: Exception) {
@@ -97,7 +100,10 @@ object Singapore {
 
     private suspend fun download(path: String): String {
         val now = System.currentTimeMillis()
-        synchronized(snapshots) { snapshots[path]?.takeIf { now in it.fetched until it.recheck } }?.let { return it.body }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now in it.fetched until it.recheck } }?.let {
+            if (path == "pm25") pm25Log { "snapshot hit ageSec=${(now - it.fetched) / 1000}" }
+            return it.body
+        }
         var failure: Throwable? = null
         for (attempt in 0..1) {
             awaitTurn()
@@ -105,10 +111,12 @@ object Singapore {
             got.getOrNull()?.let { body ->
                 val fresh = snapshot(path, body)
                 synchronized(snapshots) { snapshots[path] = fresh }
+                if (path == "pm25") pm25Log { "feed success attempt=${attempt + 1}" }
                 return body
             }
             failure = got.exceptionOrNull()
             currentCoroutineContext().ensureActive()
+            if (path == "pm25") pm25Log { "feed failure attempt=${attempt + 1} cause=${got.exceptionOrNull()?.pm25Failure()}" }
             if ((failure as? HttpException)?.code != 429) break
             resumeAt.set(android.os.SystemClock.elapsedRealtime() + 1500L)
         }
@@ -116,7 +124,10 @@ object Singapore {
             throw failure ?: IllegalStateException("Forecast unavailable")
         }
         // still failing: an older snapshot, if we have one, rather than nothing
-        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched in 0L until STALE_OK_MS } }?.let { return it.body }
+        synchronized(snapshots) { snapshots[path]?.takeIf { now - it.fetched in 0L until STALE_OK_MS } }?.let {
+            if (path == "pm25") pm25Log { "snapshot fallback ageSec=${(now - it.fetched) / 1000}" }
+            return it.body
+        }
         throw failure ?: IllegalStateException("no data for $path")
     }
 
@@ -229,7 +240,7 @@ object Singapore {
         // Fetch independent feeds concurrently, with spaced starts and one download per path.
         coroutineScope {
             listOf("air-temperature", "rainfall", "two-hr-forecast", "psi", "twenty-four-hr-forecast",
-                "four-day-outlook", "relative-humidity", "wind-speed").map { path ->
+                "four-day-outlook", "relative-humidity", "wind-speed", "pm25").map { path ->
                 async { runCatching { getShared(path) } }
             }.awaitAll()
         }
@@ -240,6 +251,16 @@ object Singapore {
         station(p, "wind-speed", "wind", "km/h", 5, scale = 1.852).also { wind = it.firstOrNull(); readings += it }
 
         var air: AirQuality? = null
+        runCatching { getShared("pm25") }
+            .onFailure { pm25Log { "feed unavailable cause=${it.pm25Failure()}" } }
+            .getOrNull()?.let { body ->
+                runCatching { parseHourlyPm25(p, body) }
+                    .onSuccess { reading ->
+                        if (reading == null) pm25Log { "parse missing or invalid regional sample" }
+                        else readings += reading
+                    }
+                    .onFailure { pm25Log { "parse failure cause=${it.pm25Failure()}" } }
+            }
         runCatching { parsePsi(p, getShared("psi")) }.getOrNull()?.let { (aq, reading) ->
             air = aq
             readings += reading
@@ -290,7 +311,9 @@ object Singapore {
         return Result(readings, temp, rain, humidity, wind, air, sky, outlook, validUntil, periods, days, updatedMs)
     }
 
-    internal fun parsePsi(p: Place, body: String): Pair<AirQuality, Reading>? {
+    private data class RegionSample(val near: Station, val at: Long, val readings: JsonObject)
+
+    private fun regionSample(p: Place, body: String): RegionSample? {
         val root = json.parseToJsonElement(body).jsonObject["data"]?.jsonObject ?: return null
         val regions = root["regionMetadata"]?.jsonArray?.mapNotNull {
             val o = it.jsonObject
@@ -305,7 +328,26 @@ object Singapore {
         val stamp = item["timestamp"]?.jsonPrimitive?.contentOrNull ?: return null
         val at = OffsetDateTime.parse(stamp).toInstant().toEpochMilli()
         val all = item["readings"]?.jsonObject ?: return null
+        return RegionSample(near, at, all)
+    }
+
+    internal fun parseHourlyPm25(p: Place, body: String): Reading? {
+        val (near, at, all) = regionSample(p, body) ?: return null
+        val value = all["pm25_one_hourly"]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull
+            ?.takeIf { it.isFinite() && it >= 0 } ?: return null
+        return Reading("pm25", value, "µg/m³", "${near.name.replaceFirstChar { it.uppercase() }} region",
+            SOURCE, at, 60, distanceKm = dist(p.lat, p.lon, near.lat, near.lon))
+    }
+
+    internal fun parsePsi(p: Place, body: String): Pair<AirQuality, Reading>? {
+        val (near, at, all) = regionSample(p, body) ?: return null
         val psi = all["psi_twenty_four_hourly"]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull?.toInt() ?: return null
+
+        fun regionalValue(key: String): Double? {
+            val regions = all[key] as? JsonObject ?: return null
+            return (regions[near.id] as? JsonPrimitive)?.doubleOrNull
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+        }
 
         fun readingOf(
             pollutant: Pollutant,
@@ -314,12 +356,8 @@ object Singapore {
             window: PollutantWindow,
             subIndexKey: String? = null,
         ): PollutantReading? {
-            val value = all[valueKey]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull
-                ?.takeIf { it.isFinite() && it >= 0.0 } ?: return null
-            val sub = subIndexKey?.let {
-                all[it]?.jsonObject?.get(near.id)?.jsonPrimitive?.doubleOrNull?.toInt()
-                    ?.takeIf { s -> s >= 0 }
-            }
+            val value = regionalValue(valueKey) ?: return null
+            val sub = subIndexKey?.let(::regionalValue)?.toInt()
             return PollutantReading(pollutant, value, unit, window, sub)
         }
 

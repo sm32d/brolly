@@ -24,7 +24,7 @@ data class Place(
 
 @Serializable
 data class Reading(
-    val kind: String, // temp | rain | humidity | wind | uv | air
+    val kind: String, // temp | rain | humidity | wind | uv | air | pm25
     val value: Double,
     val unit: String,
     val station: String,
@@ -81,7 +81,7 @@ data class OutlookPeriod(val startMs: Long, val endMs: Long, val text: String, v
 enum class Pollutant { PM25, PM10, NO2, O3, SO2, CO }
 
 /** Averaging window reported by the source; never conflate hourly model values with 24h means. */
-enum class PollutantWindow { Current, Hour1Max, Hour8Max, Hour24 }
+enum class PollutantWindow { Current, Hour1, Hour1Max, Hour8Max, Hour24 }
 
 @Serializable
 data class PollutantReading(
@@ -92,6 +92,8 @@ data class PollutantReading(
     val window: PollutantWindow = PollutantWindow.Current,
     /** Official regional sub-index when published by the source (e.g. NEA PSI sub-index). */
     val subIndex: Int? = null,
+    /** Separate observation time for readings published independently of the index. */
+    val observedAtMs: Long? = null,
 )
 
 @Serializable
@@ -148,6 +150,21 @@ data class PlaceWeather(
     val windDirectionTimeMs: Long? = null,
 )
 
+internal fun List<Reading>.hourlyPm25(now: Long): Reading? =
+    firstOrNull { it.kind == "pm25" && !it.modelled && it.observedAtMs <= now && it.freshness(now) != Freshness.Stale }
+
+// Older debug caches stored the separate hourly observation inside the PSI breakdown.
+internal fun PlaceWeather.restoreHourlyPm25(): PlaceWeather {
+    if (air?.scale != "PSI" || readings.any { it.kind == "pm25" }) return this
+    val hourly = air.pollutants.firstOrNull {
+        it.pollutant == Pollutant.PM25 && it.window == PollutantWindow.Hour1
+    } ?: return this
+    val index = readings.firstOrNull { it.kind == "air" && it.unit == "PSI" } ?: return this
+    val reading = index.copy(kind = "pm25", value = hourly.value, unit = hourly.unit,
+        observedAtMs = hourly.observedAtMs ?: return this)
+    return copy(air = air.copy(pollutants = air.pollutants - hourly), readings = readings + reading)
+}
+
 data class WeatherState(
     val weather: PlaceWeather? = null,
     val loading: Boolean = false,
@@ -187,6 +204,21 @@ fun AirBand.needsAttention(): Boolean = when (this) {
     AirBand.Good, AirBand.Moderate -> false
     AirBand.UnhealthyForSensitiveGroups, AirBand.Unhealthy, AirBand.VeryUnhealthy, AirBand.Hazardous -> true
 }
+
+/** NEA's official four bands for 1-hour PM2.5 concentration (µg/m³). */
+enum class Pm25Band { Normal, Elevated, High, VeryHigh }
+
+data class Pm25BandRange(val low: Int, val band: Pm25Band)
+
+val pm25Bands = listOf(
+    Pm25BandRange(0, Pm25Band.Normal),
+    Pm25BandRange(56, Pm25Band.Elevated),
+    Pm25BandRange(151, Pm25Band.High),
+    Pm25BandRange(251, Pm25Band.VeryHigh),
+)
+
+fun pm25Band(ugM3: Double): Pm25Band =
+    (pm25Bands.lastOrNull { Math.round(ugM3) >= it.low } ?: pm25Bands.first()).band
 
 enum class UvBand { Low, Moderate, High, VeryHigh, Extreme }
 

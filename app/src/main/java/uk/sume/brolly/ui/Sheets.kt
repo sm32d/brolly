@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,9 +104,14 @@ internal fun Freshness.labelRes() = when (this) {
 
 private val localKinds = listOf("rain", "wind", "temp", "humidity")
 
-internal fun readingRows(kinds: List<String>, columns: Int): List<List<String>> =
-    (localKinds.filter { it in kinds }.chunked(columns) +
-        listOf("air", "uv").filter { it in kinds }.chunked(columns))
+internal fun readingRows(kinds: List<String>, columns: Int, hasHourlyPm25: Boolean = false): List<List<String>> {
+    val air = buildList {
+        if (hasHourlyPm25) add("pm25")
+        if ("air" in kinds) add("air")
+        if ("uv" in kinds) add("uv")
+    }
+    return localKinds.filter { it in kinds }.chunked(columns) + air.chunked(columns)
+}
 
 /**
  * Forecast and reading rows share the home list so shortcuts can scroll directly to a metric.
@@ -184,6 +190,7 @@ internal fun LazyListScope.details(
             }
         }
     }
+    val hasHourlyPm25 = rows.any { "pm25" in it }
     rows.forEachIndexed { index, kinds ->
         val local = kinds.first() in localKinds
         val first = index == 0 || local != (rows[index - 1].first() in localKinds)
@@ -198,9 +205,16 @@ internal fun LazyListScope.details(
                         if (i > 0) androidx.compose.material3.VerticalDivider(
                             Modifier.padding(horizontal = 12.dp, vertical = 16.dp), color = Hair)
                         androidx.compose.runtime.key(kind) {
-                            Box(Modifier.weight(1f).background(if (highlight == kind) Coral.copy(alpha = .16f) else Color.Transparent)) {
-                                ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin,
-                                    showSources, weather.takeIf { kind == "wind" }, weather.air.takeIf { kind == "air" })
+                            CompositionLocalProvider(LocalReadingHighlight provides (highlight == kind)) {
+                                Box(Modifier.weight(1f)) {
+                                    if (kind == "pm25") {
+                                        HourlyPm25Tile(groups.getValue("pm25").first(), showSources)
+                                    } else {
+                                        ReadingGroup(place.id, kind, groups.getValue(kind), place.pinned[kind], onPin,
+                                            showSources, weather.takeIf { kind == "wind" }, weather.air.takeIf { kind == "air" },
+                                            compactPsi = kind == "air" && hasHourlyPm25)
+                                    }
+                                }
                             }
                         }
                     }
@@ -293,16 +307,19 @@ private fun readingValue(ctx: android.content.Context, r: Reading): String = whe
 private fun ReadingGroup(
     placeId: String, kind: String, rows: List<Reading>, pinned: String?,
     onPin: (String, String) -> Unit, showSources: Boolean, wind: PlaceWeather?, air: AirQuality? = null,
+    compactPsi: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val now = rememberNow()
     var open by androidx.compose.runtime.saveable.rememberSaveable(placeId, kind) { mutableStateOf(false) }
     val primary = rows.first()
     val label = when {
+        primary.unit == "PSI" && compactPsi -> stringResource(R.string.psi_short)
         primary.unit == "PSI" -> stringResource(R.string.psi_daily)
         kind == "air" -> stringResource(R.string.us_aqi)
         else -> stringResource(kindRes(kind))
     }
+    val sheetTitle = if (primary.unit == "PSI") stringResource(R.string.psi_daily) else label
     val bearing = wind?.windFromDeg?.takeIf {
         it in 0..360 && primary.value > 0 && wind.active("wind", now) &&
             wind.windDirectionTimeMs?.let { time -> now - time in 0 until 3_600_000L } == true
@@ -319,7 +336,8 @@ private fun ReadingGroup(
     val chooseLabel = if (canChoose) stringResource(R.string.show_stations, rows.size) else null
     ReadingSummary(primary, label, readingValue(ctx, primary), now, showSources,
         if (pinLost) stringResource(R.string.pin_unavailable) else null,
-        bearing, direction, directionSource, chooseLabel, onChoose = { open = true }, air = air)
+        bearing, direction, directionSource, chooseLabel, onChoose = { open = true },
+        air = air, sheetTitle = sheetTitle, hasHourlyTile = compactPsi)
 
     if (!open || !canChoose) return
     val nearest = rows.filter { it.distanceKm != null }.minByOrNull { it.distanceKm!! }

@@ -90,6 +90,7 @@ class Repository(
     suspend fun cached(p: Place): PlaceWeather? = withContext(Dispatchers.IO) {
         runCatching { json.decodeFromString(PlaceWeather.serializer(), AtomicFile(cacheFile(p.id)).readFully().decodeToString()) }.getOrNull()
             ?.takeIf { p.id != Locator.HERE_ID || (it.latitude == p.lat && it.longitude == p.lon) }
+            ?.restoreHourlyPm25()
     }
 
     private fun cacheFile(id: String) = File(dir, "w-${id.filter { it.isLetterOrDigit() || it == '-' }}.json")
@@ -98,7 +99,9 @@ class Repository(
         val now = System.currentTimeMillis()
         val (model, sg) = coroutineScope {
             val global = async { runCatching { forecast(p, now) }.getOrNull() }
-            val local = if (Singapore.covers(p)) runCatching { singapore(p) }.getOrNull() else null
+            val local = if (Singapore.covers(p)) runCatching { singapore(p) }
+                .onFailure { pm25Log { "adapter failure cause=${it.pm25Failure()}" } }
+                .getOrNull() else null
             global.await() to local
         }
         val om = model ?: run {
@@ -117,6 +120,11 @@ class Repository(
         val previous = cached(p)
         // A partial refresh must not roll a gauge back or replace usable observations with estimates.
         if (Singapore.covers(p) && previous?.latitude == p.lat && previous.longitude == p.lon) {
+            val priorPm25 = previous.readings.hourlyPm25(now)
+            if (priorPm25 != null && priorPm25.observedAtMs > (readings.hourlyPm25(now)?.observedAtMs ?: 0L)) {
+                readings.removeAll { it.kind == "pm25" }
+                readings += priorPm25
+            }
             val gauges = previous.readings.filter {
                 it.kind == "rain" && !it.modelled && it.freshness(now) != Freshness.Stale
             }
@@ -125,6 +133,14 @@ class Repository(
                 readings.removeAll { it.kind == "rain" }
                 readings += gauges.sortedBy { if (it.station == p.pinned["rain"]) 0 else 1 }
             }
+        }
+        if (Singapore.covers(p)) pm25Log {
+            val cached = when {
+                previous == null -> "none"
+                previous.latitude != p.lat || previous.longitude != p.lon -> "location_changed"
+                else -> previous.readings.pm25Status(now)
+            }
+            "merge incoming=${sg?.readings.orEmpty().pm25Status(now)} cached=$cached result=${readings.pm25Status(now)}"
         }
         fun chosen(kind: String) = readings.firstOrNull { it.kind == kind }
 
