@@ -169,7 +169,14 @@ data class WeatherState(
     val weather: PlaceWeather? = null,
     val loading: Boolean = false,
     val failed: Boolean = false,
-)
+) {
+    internal fun acceptCached(incoming: PlaceWeather): WeatherState {
+        val previous = weather?.fetchedAtMs ?: Long.MIN_VALUE
+        if (incoming.fetchedAtMs < previous) return this
+        // Rain-only writes share the report timestamp and cannot clear a full refresh failure.
+        return copy(weather = incoming, failed = failed && incoming.fetchedAtMs == previous)
+    }
+}
 
 /** Singapore PSI and US AQI use different bands; keep the legend and classification in sync. */
 enum class AirBand { Good, Moderate, UnhealthyForSensitiveGroups, Unhealthy, VeryUnhealthy, Hazardous }

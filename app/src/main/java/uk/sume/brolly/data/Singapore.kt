@@ -225,10 +225,9 @@ object Singapore {
         }.getOrNull()
     }
 
-    internal suspend fun alertGauge(p: Place): Reading? {
-        val gauges = station(p, "rainfall", "rain", "mm/h", 5, scale = 12.0)
-        return gauges.firstOrNull { it.station == p.pinned["rain"] } ?: gauges.firstOrNull()
-    }
+    internal suspend fun alertGauges(p: Place): List<Reading> =
+        station(p, "rainfall", "rain", "mm/h", 5, scale = 12.0)
+            .sortedBy { if (it.station == p.pinned["rain"]) 0 else 1 }
 
     suspend fun fetch(p: Place): Result {
         val readings = ArrayList<Reading>()

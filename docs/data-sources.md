@@ -4,6 +4,8 @@ Brolly merges a global forecast baseline (**Open-Meteo**) with optional country 
 
 ## Provider summary
 
+Background rain checks update an existing weather report without changing its five-minute refresh clock. Singapore checks reuse the area outlook and, when end notices are enabled, the nearby gauge readings with the pinned station first. Elsewhere the current 15-minute interval supplies a modelled rate (interval total × 4 in mm/h) and sky code. The countdown uses the start of the next wet interval and remains relative to the original report time. A gap ends the usable forecast window.
+
 Rain alerts run independently of widget updates. Singapore uses only the NEA two-hour area outlook for new rain risk. A new wet forecast triggers once until a fresh non-wet outlook resets it. Optional end notices require a fresh wet gauge sample and two subsequent dry samples from the same station at least five minutes apart, within one hour of rain. Missing or delayed readings cannot confirm an end.
 
 Elsewhere the worker requests Open-Meteo 15-minute precipitation totals and weather codes. Each timestamp closes an interval. The worker compares the last completed interval with up to 30 minutes of upcoming transitions. A wet interval starts at 0.1 mm, and two consecutive zero totals support an end prediction. Missing and frozen intervals interrupt the comparison.

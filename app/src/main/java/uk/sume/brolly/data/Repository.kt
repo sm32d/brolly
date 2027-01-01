@@ -165,21 +165,15 @@ class Repository(
 
         // A nearby gauge beats any forecast, in both directions: wet gauge = wet sky, dry gauge = no "raining now"
         // even if the 2-hour forecast says showers. Without a gauge the model decides.
-        val wetFamily = listOf(Sky.Rain, Sky.Thunder, Sky.Drizzle)
-        val forecastSky = sg?.sky ?: om.sky
-        val sky = when {
-            rainRead != null && rainMmH >= 0.3 ->
-                if (om.sky == Sky.Thunder || sg?.sky == Sky.Thunder) Sky.Thunder else if (rainMmH >= 2.5) Sky.Rain else Sky.Drizzle
-            rainRead != null && forecastSky in wetFamily -> Sky.Overcast
-            else -> forecastSky
-        }
-
-        val nea = sg?.sky != null
+        val prior = previous?.takeIf { it.latitude == p.lat && it.longitude == p.lon &&
+            it.hasFreshNowcast(now) && (sg?.sky == null || it.neaUpdatedMs > sg.updatedMs) }
+        val areaSky = prior?.nowcastText?.let(Singapore::skyFromForecast) ?: sg?.sky
+        val sky = resolveSky(areaSky ?: om.sky, rainRead, om.sky == Sky.Thunder)
 
         val w = PlaceWeather(
             placeId = p.id,
             latitude = p.lat, longitude = p.lon, zone = om.zone,
-            nowcastEnd = sg?.validUntil ?: 0L, nowcastText = sg?.outlook,
+            nowcastEnd = prior?.nowcastEnd ?: sg?.validUntil ?: 0L, nowcastText = prior?.nowcastText ?: sg?.outlook,
             snowNext = om.snowNext,
             fetchedAtMs = now,
             tempC = tempC,
@@ -204,10 +198,10 @@ class Repository(
             readings = readings,
             rainSource = rainRead?.station,
             outlook = sg?.periods.orEmpty(),
-            neaUpdatedMs = sg?.updatedMs ?: 0,
+            neaUpdatedMs = prior?.neaUpdatedMs ?: sg?.updatedMs ?: 0,
             feelsLikeC = om.feelsLikeC,
             currentChance = om.currentChance,
-            neaTiming = nea,
+            neaTiming = areaSky != null,
             todayRange = om.days.firstOrNull { it.isToday(now, om.zone) }
                 ?: cached(p)?.todayRange?.takeIf { it.isToday(now, om.zone) },
             neaDays = !sg?.days.isNullOrEmpty(),

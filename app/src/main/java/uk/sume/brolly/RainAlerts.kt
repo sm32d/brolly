@@ -131,20 +131,23 @@ internal object RainAlerts {
 class RainWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext
-        val repo = WeatherAccess.get(c).repository
+        val access = WeatherAccess.get(c)
+        val repo = access.repository
         for (p in repo.loadPlaces()) {
             if (!p.rainAlerts || p.id == Locator.HERE_ID) continue
             if (!RainAlerts.available(c) && !(p.rainEnds && RainAlerts.available(c, true))) continue
             try {
+                val started = System.currentTimeMillis()
                 val local = Singapore.covers(p)
                 val area = if (local) Singapore.areaForecast(p) else null
-                val gauge = if (local && p.rainEnds) runCatching { Singapore.alertGauge(p) }.getOrNull() else null
+                val gauges = if (local && p.rainEnds) runCatching { Singapore.alertGauges(p) }.getOrNull().orEmpty() else emptyList()
                 val window = if (local) null else RainWindow.fetch(p)
                 // Removal and opt-out while the network request was running take precedence.
                 val current = repo.loadPlaces().firstOrNull { it.id == p.id && it.lat == p.lat && it.lon == p.lon }
                 if (current == null || !current.rainAlerts || isStopped) continue
-                if (window == null) RainAlerts.deliverArea(c, current, area, gauge)
+                if (window == null) RainAlerts.deliverArea(c, current, area, gauges.firstOrNull())
                 else RainAlerts.deliver(c, current, window)
+                if (current == p) access.mergeRain(p, area, gauges, window, started)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

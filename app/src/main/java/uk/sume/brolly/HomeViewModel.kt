@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineStart
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val access = uk.sume.brolly.data.WeatherAccess.get(app)
@@ -125,8 +126,16 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             val here = if (repo.hereEnabled) repo.loadHere() else null
             val list = listOfNotNull(here) + repo.loadPlaces()
             RainAlerts.sync(getApplication(), list)
+            // The ViewModel survives backgrounding. Subscribe before reading disk so a worker
+            // finishing during startup cannot be missed or overwritten by an older disk read.
+            viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                access.updates.collect { (place, weather) ->
+                    if (place !in (if (ready) _places.value else list)) return@collect
+                    put(place.id) { it.acceptCached(weather) }
+                }
+            }
             // Cache first: the app is usable before any request returns.
-            list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { WeatherState(weather = cached) } } }
+            list.forEach { p -> repo.cached(p)?.let { cached -> put(p.id) { it.copy(weather = it.weather ?: cached) } } }
             _places.value = list
             _loaded.value = true
             if (repo.hereEnabled) _here.value = HereStatus.Locating

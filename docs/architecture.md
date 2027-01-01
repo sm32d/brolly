@@ -6,7 +6,7 @@ Brolly is a single-module native Android app (`:app`, package `uk.sume.brolly`) 
 
 Settings → Rain alerts stores opt-in switches on each saved Place. The quick-save action copies a fixed spot into a new place with a separate ID. Current location never participates in alert work. RainWorker runs one network-constrained periodic job independent of widgets, rechecks subscriptions before delivery and stops when the last place opts out. Android can delay checks beyond 15 minutes. Notification taps reuse the place and forecast navigation used by widgets.
 
-Singapore uses NEA area outlook transitions and optional same-gauge dry confirmations. Other places use 15-minute Open-Meteo forecasts. The worker keeps its own notification history and does not write into the weather cache. See [official warning feed research](severe-weather-feeds.md) for the separate warning feature.
+Singapore uses NEA area outlook transitions and optional same-gauge dry confirmations. Other places use 15-minute Open-Meteo forecasts. The worker keeps separate notification history. It merges rain data into an existing report at matching coordinates without advancing the full refresh time. WeatherAccess serializes these writes with full refreshes and publishes successful writes to HomeViewModel even while the activity is backgrounded. See [official warning feed research](severe-weather-feeds.md) for the separate warning feature.
 
 ## Home screen widgets
 
